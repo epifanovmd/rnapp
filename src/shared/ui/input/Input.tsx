@@ -16,9 +16,7 @@ const isMaskedInputProps = (
   const isHasType = "type" in props && typeof props.type !== "undefined";
 
   if (isHasType && props.type === "custom" && !props.options?.mask) {
-    console.warn(
-      "[RNVITextInput] When type = custom, options.mask is required!",
-    );
+    console.warn("[TextInput] When type = custom, options.mask is required!");
 
     return false;
   }

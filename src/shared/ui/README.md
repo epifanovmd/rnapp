@@ -70,6 +70,8 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 
 ## Gotcha
 
+- `TextField`: плавающий label переносится в ширину поля, строка ввода стоит под всеми его строками, поле растёт
+  по высоте label (`resolveTextFieldLabelLayout` по измеренной высоте) — длинная подпись не выходит за поле.
 - `BottomSheet`: `stackBehavior` — `push` у вложенной (`nested`), иначе `replace`.
   Закрытие у gorhom асинхронное и непрерываемое: `present` листа, который ещё
   закрывается, игнорируется — стек шторок только через `useBottomSheetStack`.

@@ -27,6 +27,7 @@ import {
 } from "./components";
 import { useTextFieldState } from "./hooks";
 import { TextInput, TextInputProps } from "./Input";
+import { resolveTextFieldLabelLayout } from "./text-field-label-layout";
 import { resolveTextFieldMode } from "./text-field-mode";
 
 export interface ITextFieldProps extends Omit<TextInputProps, "style"> {
@@ -62,7 +63,6 @@ export interface ITextFieldProps extends Omit<TextInputProps, "style"> {
 }
 
 /** @deprecated Используй ITextFieldProps. */
-export type IRNVITextFieldProps = ITextFieldProps;
 
 const ANIMATION_DURATION = 150;
 const BODY = getTextStyle("Body_M2");
@@ -110,6 +110,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
     const inputRef = useRef<RNTextInput>(null);
     const inputWidth = useRef(0);
     const [valueWidth, setValueWidth] = useState(0);
+    const [labelHeight, setLabelHeight] = useState(0);
     const { colors } = useTheme();
 
     const showCounter = !!showSymbolCount && !!maxLength;
@@ -154,12 +155,22 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
       rawPlaceholder && (isFocused || !label) ? rawPlaceholder : undefined;
     const valueLength = finalValue?.length ?? 0;
 
+    const labelLayout = resolveTextFieldLabelLayout({
+      active,
+      labelHeight: label ? labelHeight : 0,
+    });
+    const inputOffset = labelActive ? labelLayout.inputOffset : 0;
+
     const inputRowStyle = useAnimatedStyle(
       () => ({
-        paddingTop: withTiming(labelActive ? 16 : 0, { duration }),
+        paddingTop: withTiming(inputOffset, { duration }),
       }),
-      [labelActive, duration],
+      [inputOffset, duration],
     );
+
+    const handleLabelLayout = useCallback((event: LayoutChangeEvent) => {
+      setLabelHeight(event.nativeEvent.layout.height);
+    }, []);
 
     const hintStyle = useAnimatedStyle(
       () => ({
@@ -228,13 +239,20 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
               {left}
             </View>
           )}
-          <View style={styles.center}>
+          <View
+            style={[
+              styles.center,
+              !!label && { minHeight: labelLayout.minHeight },
+            ]}
+          >
             {!!label && (
               <TextFieldLabel
                 label={label}
                 active={active}
                 error={showError}
                 duration={duration}
+                top={labelLayout.top}
+                onLayout={handleLabelLayout}
               />
             )}
             <Animated.View style={[styles.inputRow, inputRowStyle]}>

@@ -1,6 +1,6 @@
 import { useTheme } from "@shared/lib/theme";
 import React, { FC, memo } from "react";
-import { StyleSheet } from "react-native";
+import { LayoutChangeEvent, StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
   withTiming,
@@ -14,14 +14,20 @@ export interface ITextFieldLabelProps {
   active: boolean;
   error: boolean;
   duration: number;
+  /** Отступ от верха поля (`resolveTextFieldLabelLayout`). */
+  top: number;
+  /** Высота label по всем строкам — для отступа строки ввода. */
+  onLayout?: (event: LayoutChangeEvent) => void;
 }
 
 const CAPTION = getTextStyle("Caption_M3");
 const BODY = getTextStyle("Body_M2");
 
-/** Плавающий label: уменьшается и подкрашивается при активности/ошибке. */
+/**
+ * Плавающий label: уменьшается и подкрашивается при активности/ошибке; длинный переносится в ширину поля.
+ */
 export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
-  ({ label, active, error, duration }) => {
+  ({ label, active, error, duration, top, onLayout }) => {
     const { colors } = useTheme();
 
     const animatedStyle = useAnimatedStyle(() => {
@@ -35,13 +41,13 @@ export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
       return {
         ...textStyle,
         fontSize: withTiming(textStyle.fontSize, { duration }),
-        top: withTiming(active ? 0 : 12, { duration }),
+        top: withTiming(top, { duration }),
         color: withTiming(color, { duration }),
       };
-    }, [active, error, colors, duration]);
+    }, [active, error, colors, duration, top]);
 
     return (
-      <Animated.Text style={[styles.label, animatedStyle]}>
+      <Animated.Text style={[styles.label, animatedStyle]} onLayout={onLayout}>
         {label}
       </Animated.Text>
     );
@@ -51,5 +57,7 @@ export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
 const styles = StyleSheet.create({
   label: {
     position: "absolute",
+    left: 0,
+    right: 0,
   },
 });
