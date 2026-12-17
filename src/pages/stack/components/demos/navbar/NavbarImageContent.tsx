@@ -4,6 +4,7 @@ import {
   ImageBar,
   ListItem,
   Navbar,
+  NavbarIcon,
   useNavbarScrollSync,
 } from "@shared/ui";
 import React, { FC, memo } from "react";
@@ -32,7 +33,9 @@ export const NavbarImageContent: FC = () => {
           uri={"https://picsum.photos/600/600"}
         >
           <Navbar transparent title={"Image bar"}>
-            <Navbar.BackButton />
+            <Navbar.BackButton>
+              <NavbarIcon name={"back"} color={"white"} />
+            </Navbar.BackButton>
             <Navbar.Title color={"white"} />
           </Navbar>
         </ImageBar>

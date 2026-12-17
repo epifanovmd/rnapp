@@ -1,9 +1,10 @@
-import { TColorTheme, useTheme } from "@shared/lib/theme";
+import { useTheme } from "@shared/lib/theme";
 import React, { FC, memo, useMemo } from "react";
 import { StyleSheet, View, ViewProps } from "react-native";
 
 import { Image } from "../image";
 import { Text } from "../text";
+import { avatarColor } from "./avatar-palette";
 
 export interface IAvatarProps extends ViewProps {
   url?: string;
@@ -16,14 +17,6 @@ export interface IAvatarProps extends ViewProps {
   online?: boolean;
 }
 
-const FALLBACK_COLORS: (keyof TColorTheme)[] = [
-  "blue400",
-  "green600",
-  "orange600",
-  "red500",
-  "slate400",
-];
-
 const getInitials = (name: string): string =>
   name
     .split(/\s+/)
@@ -32,25 +25,12 @@ const getInitials = (name: string): string =>
     .map(word => word[0]!.toUpperCase())
     .join("");
 
-const hashName = (name: string): number => {
-  let hash = 0;
-
-  for (let index = 0; index < name.length; index += 1) {
-    hash = (hash * 31 + name.charCodeAt(index)) % 1_000_000_007;
-  }
-
-  return hash;
-};
-
 export const Avatar: FC<IAvatarProps> = memo(
   ({ url, name = "", size = 40, borderRadius, online, style, ...rest }) => {
     const { colors } = useTheme();
     const radius = borderRadius ?? size / 2;
 
-    const fallbackColor = useMemo(
-      () => colors[FALLBACK_COLORS[hashName(name) % FALLBACK_COLORS.length]],
-      [colors, name],
-    );
+    const fallbackColor = useMemo(() => avatarColor(name), [name]);
 
     const dotSize = Math.max(8, size / 4);
 
