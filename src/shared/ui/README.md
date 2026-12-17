@@ -26,7 +26,7 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 | `keyboard-scroll-view/`                                                                                  | KeyboardScrollView + `useScrollBottomCompensation` — скролл над панелью ввода, перекрытие считает вызывающий                                 |
 | `input/`                                                                                                 | Input, TextField (label/accessories/footer, `clearable`, режим поля-триггера `onPress`/`onClear`)                                            |
 | `input-bar/`                                                                                             | InputBar, KeyboardInputBar, `useInputBarInset` — панель ввода чата с ответом и голосовой записью (VoiceRecorder)                             |
-| `field/`                                                                                                 | Field — label/description/error вокруг контента; горизонтальную раскладку не навязывает                                                      |
+| `field/`                                                                                                 | Field — label/description/error вокруг контента; FieldFrame — тело поля и `field-metrics` — общие размеры всех полей                         |
 | `form/`                                                                                                  | Form, FormField, FormError, FormSubmit, `useZodForm`, `dynamicZodResolver`, `*FormField`-адаптеры, NumberTextField                           |
 | `check-box/`, `radio/`, `switch/`, `chip/`                                                               | CheckBox, Radio + RadioGroup, Switch, Chip                                                                                                   |
 | `segmented/`                                                                                             | Segmented (Reanimated), SegmentedTabBar — tabBar material-top-tabs на RN Animated                                                            |
@@ -60,6 +60,8 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 - Соседние папки кита — относительными путями (`../flex-view`), не через `@shared/ui`.
 - Compound-компоненты — на слотах `shared/lib/slots`
   ([README](../lib/slots/README.md)); образцы — `navbar/`, `bottom-sheet/`.
+- Новое поле ввода или выбора — на `FieldFrame` и `field-metrics`: одна высота, отступы и
+  состояния у всех полей.
 - Новый компонент — папка с `index.ts` и строка в barrel.
 - Примитивы принимают flex-пропсы через `useFlexProps` (см. README `flex-view`).
 - Новая иконка — запись в `icon-registry.ts`: `TIconName` и галерея обновятся сами.
@@ -77,8 +79,9 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
   по высоте label (`resolveTextFieldLabelLayout` по измеренной высоте) — длинная подпись не выходит за поле.
   Подпись цвета акцента только в фокусе; рамка 1 px — `primary` в фокусе, `danger` при ошибке,
   как у `Select`.
-  Размеры поля общие с `Select` (`text-field-metrics`): рамка есть всегда и входит в отступы —
-  высота не меняется при фокусе.
+  Тело поля — `FieldFrame` (`field/`), общий с `Select`: размеры из `field-metrics`, рамка есть
+  всегда и входит в отступы — высота не меняется при фокусе. Подпись в покое по центру поля,
+  над значением — блок «подпись + значение» по центру; пустой `Select` с подписью выглядит так же.
 - `BottomSheet`: `stackBehavior` — `push` у вложенной (`nested`), иначе `replace`.
   Закрытие у gorhom асинхронное и непрерываемое: `present` листа, который ещё
   закрывается, игнорируется — стек шторок только через `useBottomSheetStack`.

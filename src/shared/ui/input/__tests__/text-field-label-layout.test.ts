@@ -4,7 +4,7 @@ describe("resolveTextFieldLabelLayout", () => {
   it("однострочный label над значением: строка ввода на одну строку подписи ниже", () => {
     expect(
       resolveTextFieldLabelLayout({ active: true, labelHeight: 16 }),
-    ).toEqual({ top: 0, inputOffset: 16, minHeight: 0 });
+    ).toEqual({ top: 2, inputOffset: 16, minHeight: 0 });
   });
 
   it("длинный label переносится: строка ввода ниже всех его строк, а не под ними", () => {
@@ -23,6 +23,6 @@ describe("resolveTextFieldLabelLayout", () => {
   it("пустое поле: label на месте ввода, поле вмещает все его строки", () => {
     expect(
       resolveTextFieldLabelLayout({ active: false, labelHeight: 40 }),
-    ).toEqual({ top: 12, inputOffset: 0, minHeight: 52 });
+    ).toEqual({ top: 10, inputOffset: 0, minHeight: 60 });
   });
 });

@@ -2,17 +2,11 @@ import { useTheme } from "@shared/lib/theme";
 import React, { ReactNode } from "react";
 import { StyleSheet, TouchableOpacity } from "react-native";
 
+import { FieldFrame } from "../../field";
 import { Col } from "../../flex-view";
 import { Icon } from "../../icon";
-import {
-  FIELD_BORDER_WIDTH,
-  FIELD_MIN_HEIGHT,
-  FIELD_PADDING_HORIZONTAL,
-  FIELD_PADDING_VERTICAL,
-} from "../../input";
 import { Spinner } from "../../spinner";
 import { Text } from "../../text";
-import { Touchable } from "../../touchable";
 
 export interface ISelectTriggerProps {
   label?: string;
@@ -26,6 +20,11 @@ export interface ISelectTriggerProps {
   showChevron?: boolean;
   onPress: () => void;
   onClear?: () => void;
+  /**
+   * Значение не выбрано: с подписью поле выглядит как пустой TextField — подпись
+   * на месте значения, плейсхолдер не показывается.
+   */
+  empty?: boolean;
   /** Значение: текст, теги или свой узел. */
   children: ReactNode;
 }
@@ -46,6 +45,7 @@ export const SelectTrigger = ({
   showChevron = true,
   onPress,
   onClear,
+  empty,
   children,
 }: ISelectTriggerProps) => {
   const { colors } = useTheme();
@@ -81,29 +81,31 @@ export const SelectTrigger = ({
 
   return (
     <Col gap={4}>
-      <Touchable
+      <FieldFrame
         disabled={disabled}
+        error={!!errorMessage}
         onPress={onPress}
-        style={[
-          styles.field,
-          { backgroundColor: colors.onSurface },
-          !!errorMessage && { borderColor: colors.danger },
-          disabled && styles.disabled,
-        ]}
+        style={styles.field}
         accessibilityRole={"button"}
         accessibilityLabel={label}
         accessibilityState={{ disabled: !!disabled }}
       >
-        <Col flex={1} gap={2}>
+        {/* Раскладка подписи — как у TextField: в покое на месте значения,
+            со значением — над ним. */}
+        <Col flex={1}>
           {!!label && (
-            <Text textStyle={"Caption_M3"} color={"textSecondary"}>
+            <Text
+              textStyle={empty ? "Body_M2" : "Caption_M3"}
+              color={"textSecondary"}
+              numberOfLines={empty ? 1 : undefined}
+            >
               {label}
             </Text>
           )}
-          {children}
+          {(!empty || !label) && children}
         </Col>
         {renderAccessory()}
-      </Touchable>
+      </FieldFrame>
       {!!footer && (
         <Text
           textStyle={"Caption_M3"}
@@ -119,17 +121,6 @@ export const SelectTrigger = ({
 
 const styles = StyleSheet.create({
   field: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: 8,
-    minHeight: FIELD_MIN_HEIGHT,
-    paddingHorizontal: FIELD_PADDING_HORIZONTAL,
-    paddingVertical: FIELD_PADDING_VERTICAL,
-    borderRadius: 16,
-    borderWidth: FIELD_BORDER_WIDTH,
-    borderColor: "transparent",
-  },
-  disabled: {
-    opacity: 0.5,
   },
 });

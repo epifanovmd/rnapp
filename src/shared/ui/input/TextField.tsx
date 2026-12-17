@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Text as RNText,
   TextInput as RNTextInput,
-  TouchableOpacity,
   View,
   ViewStyle,
 } from "react-native";
@@ -18,6 +17,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { FieldFrame } from "../field";
 import { Icon, TIconName } from "../icon";
 import { getTextStyle } from "../text";
 import {
@@ -28,12 +28,6 @@ import {
 import { useTextFieldState } from "./hooks";
 import { TextInput, TextInputProps } from "./Input";
 import { resolveTextFieldLabelLayout } from "./text-field-label-layout";
-import {
-  FIELD_BORDER_WIDTH,
-  FIELD_MIN_HEIGHT,
-  FIELD_PADDING_HORIZONTAL,
-  FIELD_PADDING_VERTICAL,
-} from "./text-field-metrics";
 import { resolveTextFieldMode } from "./text-field-mode";
 
 export interface ITextFieldProps extends Omit<TextInputProps, "style"> {
@@ -211,7 +205,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
         ref={keyboardAware.containerRef}
         collapsable={false}
         onLayout={keyboardAware.onLayout}
-        style={[style, disabled && styles.disabled]}
+        style={style}
       >
         {showHintRight && (
           <RNText
@@ -221,21 +215,15 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
             {finalValue}
           </RNText>
         )}
-        <TouchableOpacity
+        <FieldFrame
+          size={size}
+          focused={isFocused}
+          error={showError}
           disabled={disabled}
-          activeOpacity={isTrigger ? 0.7 : 1}
+          pressFeedback={isTrigger}
           onPress={isTrigger ? onPress : focusInput}
           accessibilityRole={isTrigger ? "button" : undefined}
           accessibilityLabel={isTrigger ? label : undefined}
-          style={[
-            styles.wrap,
-            size === "small" && styles.wrapSmall,
-            { backgroundColor: colors.onSurface },
-            // Рамка как у Select: акцент в фокусе, danger при ошибке.
-            showError
-              ? { borderColor: colors.danger }
-              : isFocused && { borderColor: colors.primary },
-          ]}
         >
           {(!!iconName || !!left) && (
             <View style={[styles.left, multiline && styles.leftTop]}>
@@ -329,7 +317,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
             disabled={disabled}
             right={right}
           />
-        </TouchableOpacity>
+        </FieldFrame>
         {!!description && !showError && (
           <RNText
             style={[
@@ -354,9 +342,6 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
 );
 
 const styles = StyleSheet.create({
-  disabled: {
-    opacity: 0.6,
-  },
   description: {
     marginTop: 4,
     paddingHorizontal: 16,
@@ -368,22 +353,6 @@ const styles = StyleSheet.create({
     height: 0,
     opacity: 0,
     pointerEvents: "none",
-  },
-  wrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: FIELD_PADDING_VERTICAL,
-    paddingHorizontal: FIELD_PADDING_HORIZONTAL,
-    borderRadius: 16,
-    borderWidth: FIELD_BORDER_WIDTH,
-    borderColor: "transparent",
-    minHeight: FIELD_MIN_HEIGHT,
-  },
-  wrapSmall: {
-    minHeight: 44,
-    paddingVertical: 6 - FIELD_BORDER_WIDTH,
-    paddingHorizontal: 12 - FIELD_BORDER_WIDTH,
-    borderRadius: 12,
   },
   inputRow: {
     alignSelf: "stretch",

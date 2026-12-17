@@ -113,6 +113,7 @@ export const Autocomplete = <V extends string = string>({
         loading={loading}
         showClear={clearable && !loading && !disabled && text !== ""}
         showChevron={false}
+        empty={!text}
         onClear={engine.clear}
         onPress={() => engine.handleOpen(true)}
       >

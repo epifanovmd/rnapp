@@ -205,6 +205,7 @@ export const Select = <V extends SelectValue = string>(
         showClear={showClear}
         onClear={engine.clear}
         onPress={() => engine.handleOpen(true)}
+        empty={!engine.hasValue}
       >
         <SelectTriggerValue<V>
           tags={tagsDisplay}
