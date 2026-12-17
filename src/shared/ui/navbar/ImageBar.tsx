@@ -133,14 +133,18 @@ const ImageBarRoot = ({
                   <Stop
                     offset={"0"}
                     stopColor={colors.black}
-                    stopOpacity={0.55}
+                    stopOpacity={0.6}
                   />
                   <Stop
-                    offset={"0.45"}
+                    offset={"0.5"}
                     stopColor={colors.black}
-                    stopOpacity={0.15}
+                    stopOpacity={0.35}
                   />
-                  <Stop offset={"1"} stopColor={colors.black} stopOpacity={0} />
+                  <Stop
+                    offset={"1"}
+                    stopColor={colors.black}
+                    stopOpacity={0.2}
+                  />
                 </LinearGradient>
               </Defs>
               <Rect
