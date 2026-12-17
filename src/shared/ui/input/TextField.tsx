@@ -225,6 +225,10 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
             styles.wrap,
             size === "small" && styles.wrapSmall,
             { backgroundColor: colors.onSurface },
+            // Рамка как у Select: акцент в фокусе, danger при ошибке.
+            showError
+              ? { borderColor: colors.danger }
+              : isFocused && { borderColor: colors.primary },
           ]}
         >
           {(!!iconName || !!left) && (
@@ -249,6 +253,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
               <TextFieldLabel
                 label={label}
                 active={active}
+                focused={isFocused}
                 error={showError}
                 duration={duration}
                 top={labelLayout.top}
@@ -364,6 +369,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "transparent",
     minHeight: 60,
   },
   wrapSmall: {

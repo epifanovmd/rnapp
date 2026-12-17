@@ -12,6 +12,8 @@ export interface ITextFieldLabelProps {
   label: string;
   /** Поле в фокусе или заполнено — label уплывает вверх. */
   active: boolean;
+  /** В фокусе — подпись цвета акцента. */
+  focused: boolean;
   error: boolean;
   duration: number;
   /** Отступ от верха поля (`resolveTextFieldLabelLayout`). */
@@ -27,13 +29,13 @@ const BODY = getTextStyle("Body_M2");
  * Плавающий label: уменьшается и подкрашивается при активности/ошибке; длинный переносится в ширину поля.
  */
 export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
-  ({ label, active, error, duration, top, onLayout }) => {
+  ({ label, active, focused, error, duration, top, onLayout }) => {
     const { colors } = useTheme();
 
     const animatedStyle = useAnimatedStyle(() => {
       const color = error
         ? colors.danger
-        : active
+        : focused
           ? colors.primary
           : colors.textSecondary;
       const textStyle = active ? CAPTION : BODY;
@@ -44,7 +46,7 @@ export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
         top: withTiming(top, { duration }),
         color: withTiming(color, { duration }),
       };
-    }, [active, error, colors, duration, top]);
+    }, [active, focused, error, colors, duration, top]);
 
     return (
       <Animated.Text style={[styles.label, animatedStyle]} onLayout={onLayout}>

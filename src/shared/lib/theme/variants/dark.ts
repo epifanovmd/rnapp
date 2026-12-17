@@ -57,8 +57,8 @@ export const DARK_COLOR_THEME = {
   primary: "#2965FF",
   primaryForeground: "#FFFFFF",
 
-  secondary: "#5C5C5C",
-  secondaryForeground: "#FAFAFA",
+  secondary: "#3A3A3C",
+  secondaryForeground: "#F5F5F7",
 
   danger: "#FF4D48",
   dangerForeground: "#FFFFFF",

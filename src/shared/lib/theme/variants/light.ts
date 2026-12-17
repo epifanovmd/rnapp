@@ -57,8 +57,8 @@ export const LIGHT_COLOR_THEME = {
   primary: "#2965FF",
   primaryForeground: "#FFFFFF",
 
-  secondary: "#DBDBDB",
-  secondaryForeground: "#0A0A0A",
+  secondary: "#E9E9EC",
+  secondaryForeground: "#111114",
 
   danger: "#D11A3F",
   dangerForeground: "#FFFFFF",
