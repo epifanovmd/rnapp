@@ -4,6 +4,12 @@ import { StyleSheet, TouchableOpacity } from "react-native";
 
 import { Col } from "../../flex-view";
 import { Icon } from "../../icon";
+import {
+  FIELD_BORDER_WIDTH,
+  FIELD_MIN_HEIGHT,
+  FIELD_PADDING_HORIZONTAL,
+  FIELD_PADDING_VERTICAL,
+} from "../../input";
 import { Spinner } from "../../spinner";
 import { Text } from "../../text";
 import { Touchable } from "../../touchable";
@@ -116,11 +122,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    minHeight: 60,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    minHeight: FIELD_MIN_HEIGHT,
+    paddingHorizontal: FIELD_PADDING_HORIZONTAL,
+    paddingVertical: FIELD_PADDING_VERTICAL,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: FIELD_BORDER_WIDTH,
     borderColor: "transparent",
   },
   disabled: {

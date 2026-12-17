@@ -77,6 +77,8 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
   по высоте label (`resolveTextFieldLabelLayout` по измеренной высоте) — длинная подпись не выходит за поле.
   Подпись цвета акцента только в фокусе; рамка 1 px — `primary` в фокусе, `danger` при ошибке,
   как у `Select`.
+  Размеры поля общие с `Select` (`text-field-metrics`): рамка есть всегда и входит в отступы —
+  высота не меняется при фокусе.
 - `BottomSheet`: `stackBehavior` — `push` у вложенной (`nested`), иначе `replace`.
   Закрытие у gorhom асинхронное и непрерываемое: `present` листа, который ещё
   закрывается, игнорируется — стек шторок только через `useBottomSheetStack`.

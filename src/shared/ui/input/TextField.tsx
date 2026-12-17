@@ -28,6 +28,12 @@ import {
 import { useTextFieldState } from "./hooks";
 import { TextInput, TextInputProps } from "./Input";
 import { resolveTextFieldLabelLayout } from "./text-field-label-layout";
+import {
+  FIELD_BORDER_WIDTH,
+  FIELD_MIN_HEIGHT,
+  FIELD_PADDING_HORIZONTAL,
+  FIELD_PADDING_VERTICAL,
+} from "./text-field-metrics";
 import { resolveTextFieldMode } from "./text-field-mode";
 
 export interface ITextFieldProps extends Omit<TextInputProps, "style"> {
@@ -366,17 +372,17 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: FIELD_PADDING_VERTICAL,
+    paddingHorizontal: FIELD_PADDING_HORIZONTAL,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: FIELD_BORDER_WIDTH,
     borderColor: "transparent",
-    minHeight: 60,
+    minHeight: FIELD_MIN_HEIGHT,
   },
   wrapSmall: {
     minHeight: 44,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 6 - FIELD_BORDER_WIDTH,
+    paddingHorizontal: 12 - FIELD_BORDER_WIDTH,
     borderRadius: 12,
   },
   inputRow: {
