@@ -1,20 +1,27 @@
-import type { ISearchController } from "@shared/lib/search";
+import { type ISearchController, useSearchQuery } from "@shared/lib/search";
 import { useTheme } from "@shared/lib/theme";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   LayoutChangeEvent,
+  NativeSyntheticEvent,
   StyleSheet,
   TextInput,
   TextInputProps,
+  TextInputSubmitEditingEventData,
   View,
   ViewProps,
 } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { CompoundRootProps, createCompound, slot } from "../../lib/slots";
 import { Icon } from "../icon";
 import { getTextStyle, Text } from "../text";
 import { Touchable } from "../touchable";
+import { isSearchOpenSettled } from "./search-focus";
 import { searchTrailingLayout } from "./search-trailing-layout";
 
 /** Когда показывать «Отмену»: в режиме поиска, всегда или никогда. */
@@ -33,10 +40,11 @@ export interface ISearchBarProps
   cancelText?: string;
   /** Когда показывать «Отмену». По умолчанию `"active"`. */
   cancel?: TSearchCancelMode;
-  /** Фокус при открытии поиска (не по тапу в поле). По умолчанию `true`. */
+  /**
+   * Фокус при открытии поиска (не по тапу в поле) — когда поле раскрылось:
+   * клавиатура не отнимает кадры у анимации. По умолчанию `true`.
+   */
   autoFocus?: boolean;
-  /** Задержка фокуса после открытия, мс: поле успевает раскрыться. По умолчанию 60. */
-  focusDelay?: number;
   /** «Найти» на клавиатуре. */
   onSubmit?: (query: string) => void;
 }
@@ -67,7 +75,6 @@ const SearchBarRoot = ({
     cancelText = "Отмена",
     cancel: cancelMode = "active",
     autoFocus = true,
-    focusDelay = 60,
     onSubmit,
     autoCapitalize = "none",
     autoCorrect = false,
@@ -78,7 +85,6 @@ const SearchBarRoot = ({
   } = props;
   const { colors } = useTheme();
   const {
-    query,
     setQuery,
     clear,
     close,
@@ -86,19 +92,32 @@ const SearchBarRoot = ({
     blur,
     inputRef,
     active,
+    activeValue,
     progress,
   } = search;
+  // Подписка только здесь: ввод перерисовывает строку поиска, не экран.
+  const query = useSearchQuery(search);
   const [cancelWidth, setCancelWidth] = useState(0);
   const [accessoryWidth, setAccessoryWidth] = useState(0);
 
-  // Фокус — когда поле уже раскрывается: в нулевую ширину iOS его не ставит.
-  useEffect(() => {
-    if (!active || !autoFocus || inputRef.current?.isFocused()) return;
+  const focusInput = useCallback(() => {
+    if (!inputRef.current?.isFocused()) inputRef.current?.focus();
+  }, [inputRef]);
 
-    const timer = setTimeout(() => inputRef.current?.focus(), focusDelay);
-
-    return () => clearTimeout(timer);
-  }, [active, autoFocus, focusDelay, inputRef]);
+  // Фокус — по окончании раскрытия: в нулевую ширину iOS его не ставит, а
+  // показ клавиатуры посреди анимации стоит кадров.
+  useAnimatedReaction(
+    () => progress.value,
+    (value, previous) => {
+      if (
+        autoFocus &&
+        isSearchOpenSettled(value, previous, activeValue.value)
+      ) {
+        scheduleOnRN(focusInput);
+      }
+    },
+    [autoFocus, progress, activeValue, focusInput],
+  );
 
   const onCancelLayout = useCallback((event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.width;
@@ -111,6 +130,29 @@ const SearchBarRoot = ({
 
     setAccessoryWidth(previous => (previous === next ? previous : next));
   }, []);
+
+  const onSubmitEditing = useCallback(
+    (event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) =>
+      onSubmit?.(event.nativeEvent.text),
+    [onSubmit],
+  );
+
+  const pillStyle = useMemo(
+    () => [styles.pill, { backgroundColor: colors.onSurface }],
+    [colors.onSurface],
+  );
+  const inputStyle = useMemo(
+    () => [styles.input, INPUT_TEXT_STYLE, { color: colors.textPrimary }],
+    [colors.textPrimary],
+  );
+  const accessoryItemStyle = useMemo(
+    () => (accessoryWidth > 0 ? { width: accessoryWidth } : undefined),
+    [accessoryWidth],
+  );
+  const cancelItemStyle = useMemo(
+    () => (cancelWidth > 0 ? { width: cancelWidth } : undefined),
+    [cancelWidth],
+  );
 
   const { leading, trailing, cancel, accessory } = slots;
   const accessoryOffset = accessory.present ? accessoryWidth : 0;
@@ -157,7 +199,7 @@ const SearchBarRoot = ({
 
   return (
     <View style={[styles.row, style]} {...rest}>
-      <View style={[styles.pill, { backgroundColor: colors.onSurface }]}>
+      <View style={pillStyle}>
         {leading.present ? (
           leading.render()
         ) : (
@@ -176,12 +218,8 @@ const SearchBarRoot = ({
           autoCorrect={autoCorrect}
           keyboardType={keyboardType}
           returnKeyType={returnKeyType}
-          onSubmitEditing={() => onSubmit?.(query)}
-          style={[
-            styles.input,
-            INPUT_TEXT_STYLE,
-            { color: colors.textPrimary },
-          ]}
+          onSubmitEditing={onSubmitEditing}
+          style={inputStyle}
         />
         {trailing.present
           ? trailing.render()
@@ -211,22 +249,14 @@ const SearchBarRoot = ({
           <Animated.View style={[styles.zone, zoneStyle]}>
             {accessory.present && (
               <Animated.View
-                style={[
-                  styles.zoneItem,
-                  accessoryWidth > 0 && { width: accessoryWidth },
-                  accessoryStyle,
-                ]}
+                style={[styles.zoneItem, accessoryItemStyle, accessoryStyle]}
                 pointerEvents={active ? "none" : "box-none"}
               >
                 {accessory.render()}
               </Animated.View>
             )}
             <Animated.View
-              style={[
-                styles.zoneItem,
-                cancelWidth > 0 && { width: cancelWidth },
-                cancelStyle,
-              ]}
+              style={[styles.zoneItem, cancelItemStyle, cancelStyle]}
               pointerEvents={active ? "box-none" : "none"}
             >
               {cancelContent}

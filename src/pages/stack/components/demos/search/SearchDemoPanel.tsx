@@ -48,7 +48,7 @@ export const SearchDemoPanel: FC<ISearchDemoPanelProps> = ({
     [query],
   );
 
-  if (!search.query) {
+  if (!search.hasQuery) {
     return (
       <Col pa={16} gap={20}>
         {history.length > 0 && (

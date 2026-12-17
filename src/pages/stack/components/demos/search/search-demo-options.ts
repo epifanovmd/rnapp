@@ -21,5 +21,5 @@ export const DEFAULT_HIDDEN_BAR_OPTIONS: ISearchHiddenBarOptions = {
 export const isOverlayVisible = (
   mode: TSearchOverlayMode,
   active: boolean,
-  query: string,
-): boolean => active && (mode === "active" || (mode === "empty" && !query));
+  hasQuery: boolean,
+): boolean => active && (mode === "active" || (mode === "empty" && !hasQuery));

@@ -29,8 +29,9 @@ export const SearchDemo: FC = () => {
   }, []);
 
   const pick = useCallback(
-    (contact: ISearchDemoContact) => remember(search.query || contact.name),
-    [remember, search.query],
+    (contact: ISearchDemoContact) =>
+      remember(search.getQuery() || contact.name),
+    [remember, search],
   );
 
   return (

@@ -14,8 +14,9 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
-import { useDebouncedValue } from "../hooks";
 import { shouldCloseOnBlur } from "./search-blur";
+import { createSearchQueryDebounce } from "./search-query-debounce";
+import { createSearchQueryStore } from "./search-query-store";
 
 export interface IUseSearchOptions {
   /** Задержка `debouncedQuery` после ввода, мс. По умолчанию 250. */
@@ -34,10 +35,17 @@ export interface IUseSearchOptions {
  * Поиск экрана: запрос, отложенный запрос для фильтрации/сети, режим поиска
  * и прогресс раскрытия поля (UI-поток). Поле и кнопку рисует UI
  * (`NavbarSearchField`, `NavbarSearchButton`), содержимое экрана выбирает по
- * `active` и `debouncedQuery`.
+ * `active`, `hasQuery` и `debouncedQuery`. Ввод не меняет объект контроллера:
+ * сам текст читает поле (`useSearchQuery`), экран перерисовывается по паузе
+ * ввода, появлению или исчезновению запроса и смене режима.
  */
 export interface ISearchController {
-  query: string;
+  /** Запрос не пуст — без ожидания паузы ввода. */
+  hasQuery: boolean;
+  /** Текущий текст поля — для обработчиков, не для рендера. */
+  getQuery: () => string;
+  /** Подписка на каждое изменение текста (`useSearchQuery`). */
+  subscribeQuery: (listener: () => void) => () => void;
   /** Запрос после паузы ввода — для фильтрации и запросов в сеть. */
   debouncedQuery: string;
   /** Режим поиска: поле раскрыто. */
@@ -48,7 +56,7 @@ export interface ISearchController {
   activeValue: SharedValue<boolean>;
   inputRef: RefObject<TextInput | null>;
   setQuery: (query: string) => void;
-  /** Режим поиска; фокус ставит поле (`autoFocus`), когда раскрытие уже идёт. */
+  /** Режим поиска; фокус ставит поле (`autoFocus`), когда раскрытие закончилось. */
   open: () => void;
   /** Свернуть поле, очистить запрос, убрать клавиатуру. */
   close: () => void;
@@ -68,9 +76,10 @@ export const useSearch = ({
   closeOnEmptyBlur = true,
   onActiveChange,
 }: IUseSearchOptions = {}): ISearchController => {
-  const [query, setQuery] = useState("");
+  const [store] = useState(createSearchQueryStore);
+  const [hasQuery, setHasQuery] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [active, setActive] = useState(false);
-  const debouncedQuery = useDebouncedValue(query, debounceMs);
   const progress = useSharedValue(0);
   const activeValue = useSharedValue(false);
   const activeRef = useRef(false);
@@ -78,6 +87,22 @@ export const useSearch = ({
   const onActiveChangeRef = useRef(onActiveChange);
 
   onActiveChangeRef.current = onActiveChange;
+
+  const debounce = useMemo(
+    () => createSearchQueryDebounce(debounceMs, setDebouncedQuery),
+    [debounceMs],
+  );
+
+  useEffect(() => debounce.cancel, [debounce]);
+
+  const setQuery = useCallback(
+    (next: string) => {
+      store.set(next);
+      setHasQuery(next.length > 0);
+      debounce.push(next);
+    },
+    [store, debounce],
+  );
 
   const animate = useCallback(
     (target: number) => {
@@ -106,25 +131,18 @@ export const useSearch = ({
     Keyboard.dismiss();
     setQuery("");
     if (activeRef.current) setActiveState(false);
-  }, [setActiveState]);
-
-  const queryRef = useRef(query);
-
-  queryRef.current = query;
+  }, [setQuery, setActiveState]);
 
   const blur = useCallback(() => {
-    if (
-      activeRef.current &&
-      shouldCloseOnBlur(queryRef.current, closeOnEmptyBlur)
-    ) {
+    if (activeRef.current && shouldCloseOnBlur(store.get(), closeOnEmptyBlur)) {
       close();
     }
-  }, [closeOnEmptyBlur, close]);
+  }, [store, closeOnEmptyBlur, close]);
 
   const clear = useCallback(() => {
     setQuery("");
     inputRef.current?.focus();
-  }, []);
+  }, [setQuery]);
 
   // Android прячет клавиатуру (системная кнопка, «назад» с клавиатурой) без
   // потери фокуса полем — onBlur не приходит; скрытие клавиатуры при пустом
@@ -154,8 +172,10 @@ export const useSearch = ({
 
   return useMemo(
     () => ({
-      query,
-      debouncedQuery: query ? debouncedQuery : "",
+      hasQuery,
+      getQuery: store.get,
+      subscribeQuery: store.subscribe,
+      debouncedQuery,
       active,
       progress,
       activeValue,
@@ -167,11 +187,13 @@ export const useSearch = ({
       blur,
     }),
     [
-      query,
+      hasQuery,
+      store,
       debouncedQuery,
       active,
       progress,
       activeValue,
+      setQuery,
       open,
       close,
       clear,

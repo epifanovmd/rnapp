@@ -80,7 +80,7 @@ export const SearchHiddenBarContent: FC = () => {
   const overlayVisible = isOverlayVisible(
     options.overlay,
     search.active,
-    search.query,
+    search.hasQuery,
   );
   // Результаты показывает оверлей — список под ним не фильтруется.
   const listQuery = options.overlay === "active" ? "" : search.debouncedQuery;
@@ -95,8 +95,9 @@ export const SearchHiddenBarContent: FC = () => {
   }, []);
 
   const pick = useCallback(
-    (contact: ISearchDemoContact) => remember(search.query || contact.name),
-    [remember, search.query],
+    (contact: ISearchDemoContact) =>
+      remember(search.getQuery() || contact.name),
+    [remember, search],
   );
 
   // Стабильный между нажатиями клавиш: строки перерисовываются по
