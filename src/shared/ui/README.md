@@ -85,6 +85,8 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 - `QrCode` берёт ядро `qrcode/lib/core/qrcode`: основная точка входа пакета тянет
   node-модули.
 - `Image`: проп `fallback` FastImage перекрыт своим (`boolean | ReactNode`).
+- `Skeleton` всегда задаёт размер (по умолчанию `height: 16`): растянуть через
+  `absoluteFill` можно только с явными `width`/`height` `"100%"` (так делает `ImageSkeleton`).
 - `SegmentedTabBar` — RN Animated на нативном драйвере поверх `position` пейджера, не
   Reanimated; цвет нативный драйвер не анимирует — подпись из двух слоёв с перекрёстной
   opacity.

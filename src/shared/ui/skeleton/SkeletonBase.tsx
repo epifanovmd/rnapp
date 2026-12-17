@@ -3,6 +3,7 @@ import React, { FC, memo } from "react";
 import { DimensionValue, StyleSheet, ViewProps } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
+import { resolveSkeletonSize } from "./skeleton-size";
 import { useSkeletonPulse, useSkeletonPulseContext } from "./SkeletonGroup";
 
 export interface ISkeletonProps extends ViewProps {
@@ -45,9 +46,7 @@ export const SkeletonBase: FC<ISkeletonProps> = memo(
       opacity: animated ? pulse.value : 1,
     }));
 
-    const size = circle
-      ? { width, height: width }
-      : { width, height, ...(flex !== undefined && { flex }) };
+    const size = resolveSkeletonSize({ width, height, flex, circle });
     const radius = circle
       ? typeof width === "number"
         ? width / 2
