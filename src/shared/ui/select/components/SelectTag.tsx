@@ -23,7 +23,10 @@ export const SelectTag = memo(
       <View
         style={[
           styles.tag,
-          { backgroundColor: colors.surface, borderColor: colors.border },
+          {
+            backgroundColor: colors.surfaceElevated,
+            borderColor: colors.border,
+          },
           disabled && styles.disabled,
         ]}
       >

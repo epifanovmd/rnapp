@@ -17,7 +17,10 @@ export const TabBarSurface: FC<ITabBarSurfaceProps> = ({ surface }) => {
   if (surface === "solid") {
     return (
       <View
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface }]}
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: colors.surfaceElevated },
+        ]}
       />
     );
   }
@@ -28,12 +31,17 @@ export const TabBarSurface: FC<ITabBarSurfaceProps> = ({ surface }) => {
         style={StyleSheet.absoluteFill}
         blurType={isLight ? "light" : "dark"}
         blurAmount={20}
-        reducedTransparencyFallbackColor={colors.surface}
+        reducedTransparencyFallbackColor={colors.surfaceElevated}
       />
       <View
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: withAlpha(colors.surface, isLight ? 0.55 : 0.45) },
+          {
+            backgroundColor: withAlpha(
+              colors.surfaceElevated,
+              isLight ? 0.55 : 0.45,
+            ),
+          },
         ]}
       />
     </>

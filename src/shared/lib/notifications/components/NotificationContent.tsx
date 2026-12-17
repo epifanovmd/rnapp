@@ -49,7 +49,7 @@ export const NotificationContent: FC<NotificationContentProps> = memo(
         style={[
           styles.container,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: colors.surfaceElevated,
             borderColor: colors.border,
             borderLeftColor: accent,
           },

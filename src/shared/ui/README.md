@@ -65,6 +65,9 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 - Новая иконка — запись в `icon-registry.ts`: `TIconName` и галерея обновятся сами.
 - Хосты оверлеев — в `app/App.tsx`: `Dialog.Host`, `ContextMenuView.Host` внутри
   `BottomSheetModalProvider`.
+- Уровни фона: карточки и панели на экране — `surface`; всё поверх экрана (шторки,
+  диалоги, тосты, плавающий таб-бар) — `surfaceElevated`; заливка контролов — `onSurface`,
+  выбранное на ней — `controlSelected` (см. палитру в `shared/lib/theme`).
 - Шторки уже поднимаются над клавиатурой и держат поля над ней (`BottomSheet.Content`,
   `ModalSheet`); `BottomSheetTextInput` gorhom не использовать.
 

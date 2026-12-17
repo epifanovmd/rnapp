@@ -57,7 +57,7 @@ export const SegmentedTabIndicator = ({
     return null;
   }
 
-  const backgroundColor = colors.surface;
+  const backgroundColor = colors.controlSelected;
 
   return (
     <View pointerEvents={"none"} style={StyleSheet.absoluteFill}>
