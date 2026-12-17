@@ -94,7 +94,7 @@ export const InputsDemo: FC = memo(() => {
             <TextField style={styles.grow} placeholder={"Контент поля"} />
           </Row>
         </Field>
-        <Field label={"C ошибкой"} error={"Что-то пошло не так"}>
+        <Field label={"С ошибкой"} error={"Что-то пошло не так"}>
           <TextField placeholder={"Введите значение"} />
         </Field>
       </DemoSection>

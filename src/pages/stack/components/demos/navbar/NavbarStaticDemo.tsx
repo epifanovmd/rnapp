@@ -48,10 +48,10 @@ export const NavbarStaticDemo: FC = memo(() => (
         <Navbar.Content>
           <Col alignItems={"center"} flexShrink={1}>
             <Text textStyle={"Title_S1"} numberOfLines={1}>
-              {"wg0 · Альфа"}
+              {"Проект «Атлас»"}
             </Text>
             <Text textStyle={"Caption_M3"} color={"success"} numberOfLines={1}>
-              {"работает"}
+              {"синхронизирован"}
             </Text>
           </Col>
         </Navbar.Content>

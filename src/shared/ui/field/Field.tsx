@@ -16,7 +16,13 @@ export interface FieldProps extends ITouchableProps {
 const fieldSlots = {
   label: slot.of(Text, {
     always: true,
-    defaultProps: { mb: 4, mh: 16, fontSize: 11, ellipsizeMode: "tail" },
+    defaultProps: {
+      mb: 4,
+      mh: 16,
+      fontSize: 11,
+      color: "textSecondary",
+      ellipsizeMode: "tail",
+    },
   }),
   description: slot.of(Text, {
     always: true,

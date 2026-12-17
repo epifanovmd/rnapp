@@ -14,23 +14,27 @@ import { StyleSheet, View } from "react-native";
 const EMOJIS = ["❤️", "👍", "😂", "😮", "😢", "🙏"];
 
 const MESSAGE_ACTIONS: ContextMenuAction[] = [
-  { id: "reply", title: "Reply", systemImage: "arrowshape.turn.up.left" },
-  { id: "copy", title: "Copy", systemImage: "doc.on.doc" },
-  { id: "pin", title: "Pin", systemImage: "pin" },
-  { id: "forward", title: "Forward", systemImage: "arrowshape.turn.up.right" },
-  { id: "delete", title: "Delete", systemImage: "trash", isDestructive: true },
+  { id: "reply", title: "Ответить", systemImage: "arrowshape.turn.up.left" },
+  { id: "copy", title: "Копировать", systemImage: "doc.on.doc" },
+  { id: "pin", title: "Закрепить", systemImage: "pin" },
+  {
+    id: "forward",
+    title: "Переслать",
+    systemImage: "arrowshape.turn.up.right",
+  },
+  { id: "delete", title: "Удалить", systemImage: "trash", isDestructive: true },
 ];
 
 const SHORT_ACTIONS: ContextMenuAction[] = [
-  { id: "edit", title: "Edit", systemImage: "pencil" },
-  { id: "share", title: "Share", systemImage: "square.and.arrow.up" },
-  { id: "star", title: "Star", systemImage: "star" },
+  { id: "edit", title: "Изменить", systemImage: "pencil" },
+  { id: "share", title: "Поделиться", systemImage: "square.and.arrow.up" },
+  { id: "star", title: "В избранное", systemImage: "star" },
 ];
 
 const NO_ICON_ACTIONS: ContextMenuAction[] = [
-  { id: "select", title: "Select" },
-  { id: "select-all", title: "Select All" },
-  { id: "delete", title: "Delete", isDestructive: true },
+  { id: "select", title: "Выбрать" },
+  { id: "select-all", title: "Выбрать все" },
+  { id: "delete", title: "Удалить", isDestructive: true },
 ];
 
 const LONG_TEXT =
