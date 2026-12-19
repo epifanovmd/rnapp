@@ -16,7 +16,11 @@ export class AuditRealtime implements IAuditRealtime {
     let connected = this._transport.state.status === "connected";
     const unsubscribe = [
       this._transport.onConnect(() => {
-        if (connected && this._store.eventsHolder.isSuccess) this._store.load();
+        // Лента уже грузилась (в том числе обновляется сейчас): перечитать —
+        // идущий запрос мог быть собран до обрыва.
+        if (connected && !this._store.eventsHolder.isIdle) {
+          this._store.refresh();
+        }
         connected = true;
       }),
       this._transport.on<[AuditEventDto]>("audit:created", event =>

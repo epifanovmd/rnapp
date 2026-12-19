@@ -1,211 +1,198 @@
 import {
-  cancelError,
-  cancelResponse,
-  deferred,
+  controlledQuery,
+  flush,
   item,
-  type TestItem as Item,
+  keyOf,
+  type TestItem,
 } from "../../__tests__/holder-test-utils";
-import { testRuntime } from "../../__tests__/test-runtime";
+import { type IOffsetContext, type ITotalPage } from "../../holder.types";
 import { PagedHolder } from "../paged-holder";
 
-afterEach(() => {
-  testRuntime.restoreAllMocks();
-  testRuntime.useRealTimers();
-});
+/** Сервер с `total` элементами, `1..total`. */
+const server = (initialTotal: number) => {
+  const source = {
+    total: initialTotal,
+    queryFn: async ({ offset, limit }: IOffsetContext) => {
+      const { total } = source;
+      const items = Array.from(
+        { length: Math.max(0, Math.min(limit, total - offset)) },
+        (_, index) => item(offset + index + 1),
+      );
+      const page: ITotalPage<TestItem> = { items, total };
+
+      return { data: page };
+    },
+  };
+
+  return source;
+};
 
 describe("PagedHolder", () => {
-  it("manages pagination, items and page navigation", async () => {
-    const fetch = testRuntime.fn(
-      async ({ offset, limit }: { offset: number; limit: number }) => ({
-        data: { data: [item(offset)], totalCount: 5, limit },
-      }),
-    );
-    const holder = new PagedHolder<Item, string>({
-      onFetch: fetch,
-      pageSize: 2,
-      keyExtractor: value => value.id,
-    });
+  it("has defaults before the first load", () => {
+    const holder = new PagedHolder<TestItem>();
 
-    await holder.load("query");
-    expect(holder.pageCount).toBe(3);
-    expect(holder.hasNextPage).toBe(true);
-    expect(holder.offset).toBe(0);
-    await holder.nextPage();
-    expect(holder.pagination.page).toBe(2);
-    expect(holder.hasPrevPage).toBe(true);
-    await holder.prevPage();
-    await holder.goToPage(99, { refresh: true });
-    expect(holder.pagination.page).toBe(3);
-    holder.setPage(-1);
-    holder.setPageSize(0);
+    expect(holder.page).toBe(1);
+    expect(holder.pageSize).toBe(20);
     expect(holder.pageCount).toBe(1);
-    holder.setPagination({ pageSize: 2, totalCount: 1 });
-    holder.prependItem(item(8));
-    holder.appendItem(item(9));
-    holder.removeItem(8);
-    expect(holder.pagination.totalCount).toBe(2);
-    holder.reset();
-    expect(holder.pagination.page).toBe(1);
+    expect(holder.hasNextPage).toBe(false);
+    expect(holder.hasPrevPage).toBe(false);
+    expect(holder.offset).toBe(0);
+    expect(holder.args).toBeUndefined();
   });
 
-  it("returns existing data at page boundaries", async () => {
-    const holder = new PagedHolder<Item>();
-
-    holder.setItems([item(1)], 1);
-    await expect(holder.nextPage()).resolves.toMatchObject({ data: [item(1)] });
-    await expect(holder.prevPage()).resolves.toMatchObject({ data: [item(1)] });
-  });
-
-  it("supports fromApi and failure branches", async () => {
-    const holder = new PagedHolder<Item>();
-    const extract = (value: { rows: Item[] }) => ({
-      items: value.rows,
-      totalCount: 4,
-    });
-
-    await expect(
-      holder.fromApi(async () => ({ data: { rows: [item(1)] } }), extract),
-    ).resolves.toEqual({
-      data: [item(1)],
-      totalCount: 4,
-      error: null,
-    });
-    await expect(
-      holder.fromApi(async () => ({ data: null }), extract, { refresh: true }),
-    ).resolves.toEqual({
-      data: [],
-      totalCount: 0,
-      error: null,
-    });
-    const error = { message: "api" };
-
-    await expect(
-      holder.fromApi(async () => ({ error }), extract),
-    ).resolves.toMatchObject({ error });
-    await expect(
-      holder.fromApi(async () => cancelResponse, extract),
-    ).resolves.toEqual({ data: null, totalCount: 0, error: null });
-    await expect(
-      holder.fromApi(async () => {
-        throw cancelError;
-      }, extract),
-    ).resolves.toEqual({ data: null, totalCount: 0, error: null });
-    await expect(
-      holder.fromApi(async () => {
-        throw new Error("boom");
-      }, extract),
-    ).resolves.toMatchObject({ error: { message: "boom" } });
-  });
-
-  it("handles count fallback, errors and missing onFetch", async () => {
-    const responses = [
-      { data: { data: [item(1)], count: 3 } },
-      { error: { message: "api" } },
-      null,
-    ];
-    const holder = new PagedHolder<Item>({
-      onFetch: async () => responses.shift() ?? { data: null },
+  it("loads pages and navigates", async () => {
+    const holder = new PagedHolder<TestItem>({
+      ...server(25),
+      pageSize: 10,
     });
 
     await holder.load();
-    expect(holder.pagination.totalCount).toBe(3);
-    await expect(holder.reload()).resolves.toMatchObject({
-      error: { message: "api" },
-    });
-    await expect(holder.reload()).resolves.toMatchObject({ data: [] });
-    const fallback = new PagedHolder<Item>({
-      onFetch: async () => ({ data: { data: undefined as unknown as Item[] } }),
-    });
+    expect(holder.items.map(keyOf)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(holder.totalCount).toBe(25);
+    expect(holder.pageCount).toBe(3);
 
-    await fallback.load();
-    expect(fallback.pagination.totalCount).toBe(0);
-    const warn = testRuntime
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
+    await holder.nextPage();
+    expect(holder.page).toBe(2);
+    expect(holder.offset).toBe(10);
+    expect(holder.hasPrevPage).toBe(true);
 
-    await new PagedHolder<Item>().load();
-    expect(warn).toHaveBeenCalled();
+    await holder.goToPage(99);
+    expect(holder.page).toBe(3);
+    expect(holder.items.map(keyOf)).toEqual([21, 22, 23, 24, 25]);
+
+    await holder.prevPage();
+    expect(holder.page).toBe(2);
+
+    await holder.goToPage(-5);
+    expect(holder.page).toBe(1);
   });
 
-  it("handles cancellation and thrown errors in configured paging", async () => {
-    const cancelHolder = new PagedHolder<Item>({
-      onFetch: async () => cancelResponse,
+  it("restores an initial page and keeps it for the same args", async () => {
+    const query = controlledQuery<ITotalPage<TestItem>>();
+    const holder = new PagedHolder<TestItem, string>({
+      queryFn: query.fn,
+      pageSize: 10,
+      initialPage: 3,
     });
 
-    await expect(cancelHolder.load()).resolves.toEqual({
-      data: null,
-      totalCount: 0,
-      error: null,
-    });
-    const thrown = new PagedHolder<Item>({
-      onFetch: async () => {
-        throw new Error("boom");
-      },
-    });
+    holder.load("a");
+    expect(query.calls[0].args[0]).toEqual(
+      expect.objectContaining({ offset: 20 }),
+    );
+    expect(query.calls[0].args[1]).toBe("a");
+    query.calls[0].resolve({ data: { items: [item(21)], total: 30 } });
+    await flush();
 
-    await expect(thrown.load()).resolves.toMatchObject({
-      error: { message: "boom" },
-    });
-    const canceled = new PagedHolder<Item>({
-      onFetch: async () => {
-        throw cancelError;
-      },
-    });
+    holder.load("a");
+    expect(holder.page).toBe(3);
 
-    await expect(canceled.load()).resolves.toEqual({
-      data: null,
-      totalCount: 0,
-      error: null,
-    });
+    holder.load("b");
+    expect(holder.page).toBe(1);
+    expect(holder.args).toBe("b");
   });
 
-  it("applies only the latest page and restores status after cancel", async () => {
-    const responses = [1, 2].map(() =>
-      deferred<{ data: { data: Item[]; totalCount: number } }>(),
-    );
-    const holder = new PagedHolder<Item, number>({
-      onFetch: async (_page, id) => await responses[id - 1].promise,
-    });
-    const first = holder.load(1);
-    const second = holder.load(2);
+  it("goes to a page beyond the known count before the first load", async () => {
+    const holder = new PagedHolder<TestItem>({ ...server(50), pageSize: 10 });
 
-    responses[1].resolve({ data: { data: [item(2)], totalCount: 1 } });
-    await second;
-    responses[0].resolve({ data: { data: [item(1)], totalCount: 9 } });
-    await expect(first).resolves.toEqual({
-      data: null,
-      totalCount: 0,
-      error: null,
-    });
-    expect(holder.items).toEqual([item(2)]);
-    expect(holder.pagination.totalCount).toBe(1);
+    await holder.goToPage(4);
 
-    await holder.fromApi(
-      async () => cancelResponse,
-      () => ({
-        items: [],
-        totalCount: 0,
-      }),
+    expect(holder.page).toBe(4);
+    expect(holder.items[0]).toEqual(item(31));
+  });
+
+  it("steps back when the current page became empty", async () => {
+    const source = server(25);
+    const holder = new PagedHolder<TestItem>({
+      queryFn: page => source.queryFn(page),
+      pageSize: 10,
+    });
+
+    await holder.goToPage(3);
+    source.total = 15;
+    const result = await holder.refresh();
+
+    expect(holder.page).toBe(2);
+    expect(result.data?.map(keyOf)).toEqual([11, 12, 13, 14, 15]);
+
+    source.total = 0;
+    await holder.load();
+    expect(holder.page).toBe(1);
+    expect(holder.isEmpty).toBe(true);
+  });
+
+  it("treats an empty response as an empty page", async () => {
+    const holder = new PagedHolder<TestItem>({
+      queryFn: async () => ({ data: null }),
+    });
+
+    await holder.load();
+
+    expect(holder.isEmpty).toBe(true);
+    expect(holder.totalCount).toBe(0);
+  });
+
+  it("refreshes in background and changes the page size", async () => {
+    const query = controlledQuery<ITotalPage<TestItem>>();
+    const holder = new PagedHolder<TestItem>({
+      queryFn: query.fn,
+      pageSize: 2,
+    });
+
+    expect((await holder.setPageSize(5)).isCanceled).toBe(true);
+    expect(query.calls).toHaveLength(0);
+
+    holder.load();
+    query.calls[0].resolve({ data: { items: [item(1)], total: 1 } });
+    await flush();
+
+    holder.refresh();
+    expect(holder.isRefreshing).toBe(true);
+
+    holder.goToPage(1, { refresh: true });
+    expect(holder.isRefreshing).toBe(true);
+
+    holder.setPageSize(10);
+    expect(holder.page).toBe(1);
+    expect(query.calls[3].args[0]).toEqual(
+      expect.objectContaining({ limit: 10 }),
     );
-    expect(holder.isSuccess).toBe(true);
+  });
+
+  it("tracks total count on local changes", () => {
+    const holder = new PagedHolder<TestItem>({ keyExtractor: keyOf });
+
+    holder.setItems([item(1), item(2)], 10);
+    holder.prependItem(item(0));
+    holder.appendItem(item(3));
+    expect(holder.totalCount).toBe(12);
+
+    holder.removeItem(0);
+    holder.removeItem(9);
+    expect(holder.totalCount).toBe(11);
+
+    holder.setItems([item(1)], 0);
+    holder.removeItem(1);
+    expect(holder.totalCount).toBe(0);
+  });
+
+  it("reset() discards a request in flight", async () => {
+    const query = controlledQuery<ITotalPage<TestItem>>();
+    const holder = new PagedHolder<TestItem, string>({ queryFn: query.fn });
+
+    const pending = holder.load("a");
+
     holder.reset();
-    await holder.fromApi(
-      async () => cancelResponse,
-      () => ({
-        items: [],
-        totalCount: 0,
-      }),
-    );
+    query.calls[0].resolve({ data: { items: [item(1)], total: 1 } });
+    await pending;
+
+    expect(holder.items).toEqual([]);
     expect(holder.isIdle).toBe(true);
+    expect(holder.args).toBeUndefined();
   });
 
-  it("decreases totalCount by the number of removed items", () => {
-    const holder = new PagedHolder<Item>({ keyExtractor: value => value.id });
+  it("reports a missing queryFn as an error", async () => {
+    const holder = new PagedHolder<TestItem>();
 
-    holder.setItems([item(1), item(2), item(3)], 10);
-    holder.removeItem(value => value.id > 1);
-    expect(holder.pagination.totalCount).toBe(8);
-    holder.removeItem(42);
-    expect(holder.pagination.totalCount).toBe(8);
+    expect((await holder.load()).error?.message).toContain("queryFn");
   });
 });

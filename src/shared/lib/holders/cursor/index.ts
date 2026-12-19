@@ -1,12 +1,7 @@
-export { CachedCursorHolder } from "./cached-cursor-holder";
-export type {
-  ICacheAnchor,
-  ICachedCursorHolderOptions,
-  ICacheProvider,
-  ICacheState,
-  IFetchProvider,
-  ISyncCursorHolderOptions,
-} from "./cached-cursor-holder.types";
-export type { ICursorHolderOptions } from "./cursor-holder";
-export { CursorHolder } from "./cursor-holder";
-export { SyncCursorHolder } from "./sync-cursor-holder";
+export {
+  type CursorWindowQueryFn,
+  type ICursorRequest,
+  type ICursorWindow,
+} from "./cursor.types";
+export { CursorHolder, type ICursorHolderOptions } from "./cursor-holder";
+export { type IUseCursorOptions, useCursor } from "./use-cursor";

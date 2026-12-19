@@ -1,30 +1,27 @@
-import { IMainApi, toHolderPage } from "@shared/api";
+import { IMainApi } from "@shared/api";
 import type { IFileDto } from "@shared/api/gen/main/model";
-import { ILocalFile, toFormFile } from "@shared/lib/files";
+import { type ILocalFile, toFormFile } from "@shared/lib/files";
 import { InfiniteHolder } from "@shared/lib/holders";
 import {
-  ApiError,
-  ApiResponse,
-  mapCancelable,
+  type ApiError,
+  type ApiResponse,
   UnknownApiError,
 } from "@shared/lib/http";
 import { injectable } from "inversify";
 import { makeAutoObservable } from "mobx";
 
-import { IFileStore, IUploadManyResult, IUploadQueueState } from "./types";
+import type { IFileStore, IUploadManyResult, IUploadQueueState } from "./types";
 
 const PAGE_SIZE = 20;
 
 @injectable()
 export class FileStore implements IFileStore {
-  public filesHolder = new InfiniteHolder<IFileDto>({
+  /** Аргумент — `mine`: свои файлы или все. */
+  public filesHolder = new InfiniteHolder<IFileDto, boolean>({
     keyExtractor: file => file.id,
     pageSize: PAGE_SIZE,
-    onFetch: ({ offset, limit }) =>
-      mapCancelable(
-        this._api.getMyFiles({ mine: this.mine, offset, limit }),
-        toHolderPage,
-      ),
+    queryFn: ({ offset, limit, signal }, mine) =>
+      this._api.getMyFiles({ mine, offset, limit }, { signal }),
   });
 
   /** Список только своих файлов; `false` — все, если есть право `file:view`. */
@@ -57,16 +54,17 @@ export class FileStore implements IFileStore {
     if (this.mine === mine) return;
 
     this.mine = mine;
+    // Другой список: прежние файлы не показываются, пока грузится новый.
     this.filesHolder.reset();
-    await this.filesHolder.load();
+    await this.filesHolder.load(mine);
   }
 
   async load() {
-    await this.filesHolder.load();
+    await this.filesHolder.load(this.mine);
   }
 
   async refresh() {
-    await this.filesHolder.refresh();
+    await this.filesHolder.refresh(this.mine);
   }
 
   async loadMore() {
@@ -136,10 +134,9 @@ export class FileStore implements IFileStore {
     this.filesHolder.removeItem(id);
   }
 
+  /** Обновляет показанный файл; во время загрузки списка — и пришедший в ответе. */
   handleFileProcessed(file: IFileDto) {
-    if (this.filesHolder.exists(file.id)) {
-      this.filesHolder.updateItem(file.id, file);
-    }
+    this.filesHolder.updateItem(file.id, file);
   }
 
   reset() {

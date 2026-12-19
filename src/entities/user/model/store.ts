@@ -26,11 +26,11 @@ import { UserModel } from "./user-model";
 @injectable()
 class UserStore implements IUserStore {
   private _holder = new EntityHolder<UserDto>({
-    onFetch: () => this._api.getMyUser(),
+    queryFn: (_, { signal }) => this._api.getMyUser({ signal }),
   });
 
   public privacyHolder = new EntityHolder<PrivacySettingsDto>({
-    onFetch: () => this._api.getPrivacySettings(),
+    queryFn: (_, { signal }) => this._api.getPrivacySettings({ signal }),
   });
 
   constructor(@IMainApi() private _api: IMainApi) {

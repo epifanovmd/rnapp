@@ -1,19 +1,20 @@
+/** Статус запроса холдера чтения. */
 export enum HolderStatus {
   Idle = "idle",
   Loading = "loading",
+  /** Фоновая перезагрузка: прежние данные остаются видны. */
   Refreshing = "refreshing",
   Success = "success",
   Error = "error",
 }
 
-export enum MutationStatus {
+/** Статус операции без фоновой перезагрузки: мутация, дозагрузка страницы. */
+export enum RequestStatus {
   Idle = "idle",
   Loading = "loading",
   Success = "success",
   Error = "error",
 }
-
-export type CancellablePromise = Promise<unknown> & { cancel?: () => void };
 
 export interface IHolderError {
   message: string;
@@ -24,35 +25,7 @@ export interface IHolderError {
   isCanceled?: boolean;
 }
 
-export const isCancelError = (e: unknown): boolean => {
-  return (
-    typeof e === "object" &&
-    e !== null &&
-    (e as { isCanceled?: unknown }).isCanceled === true
-  );
-};
-
-/** Отменённый ответ: `error` с флагом `isCanceled` (контракт `ApiError`). */
-export const isCancelResponse = (res: unknown): boolean => {
-  return (
-    typeof res === "object" &&
-    res !== null &&
-    isCancelError((res as { error?: unknown }).error)
-  );
-};
-
-export const toHolderError = (e: unknown): IHolderError => {
-  if (e instanceof Error) {
-    return {
-      message: e.message,
-      code: (e as { code?: string | number }).code,
-    };
-  }
-  if (typeof e === "string") return { message: e };
-
-  return { message: "Unknown error", details: e };
-};
-
+/** Ответ API без исключений: данные или ошибка. */
 export interface IApiResponse<
   TData = unknown,
   TError extends IHolderError = IHolderError,
@@ -61,42 +34,156 @@ export interface IApiResponse<
   error?: TError | null;
 }
 
-export interface IOffsetParams {
-  offset: number;
-  limit: number;
+/**
+ * Ошибка холдера: из ответа API (`TError`) или из брошенного исключения —
+ * у него только базовая форма `IHolderError`.
+ */
+export type HolderError<TError extends IHolderError = IHolderError> =
+  TError | IHolderError;
+
+/** Итог вызова холдера. `isCanceled` — ответ не применён: отменён или устарел. */
+export interface IHolderResult<
+  TData,
+  TError extends IHolderError = IHolderError,
+> {
+  data: TData | null;
+  error: HolderError<TError> | null;
+  isCanceled: boolean;
 }
 
-export interface IPageParams {
-  page: number;
-  pageSize: number;
+/** Контекст запроса: сигнал отмены передаётся в API-вызов (`{ signal }`). */
+export interface IRequestContext {
+  readonly signal: AbortSignal;
 }
 
-export interface IPagedResponse<TItem> {
-  data: TItem[];
-  count?: number;
-  totalCount?: number;
-  offset?: number;
-  limit?: number;
+/** Промис запроса с необязательной отменой (`CancelablePromise` http-клиента). */
+export type CancellablePromise<T = unknown> = Promise<T> & {
+  cancel?: () => void;
+};
+
+/**
+ * Запрос сущности или списка по аргументам. Аргументы неизменяемы: изменённый
+ * на месте объект неотличим от прежнего (холдер сравнивает аргументы по
+ * значению с запомненными) — на каждое изменение передаётся новый объект.
+ */
+export type QueryFn<
+  TData,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> = (
+  args: TArgs,
+  context: IRequestContext,
+) => Promise<IApiResponse<TData, TError>>;
+
+/** Страница по смещению: совпадает с формой ответов `{ items, total }`. */
+export interface IOffsetPage<TItem> {
+  items: TItem[];
+  /** Всего элементов; без него конец списка — по неполной странице. */
+  total?: number;
 }
 
-export type EntityFetchFn<TData, TArgs = void> = (
-  args: TArgs,
-) => Promise<IApiResponse<TData>>;
+/** Страница постраничного списка: без общего числа номер страницы не определён. */
+export interface ITotalPage<TItem> extends IOffsetPage<TItem> {
+  total: number;
+}
 
-export type CollectionFetchFn<TItem, TArgs = void> = (
-  args: TArgs,
-) => Promise<IApiResponse<TItem[]>>;
+export interface IOffsetContext extends IRequestContext {
+  readonly offset: number;
+  readonly limit: number;
+}
 
-export type PagedFetchFn<TItem, TArgs = void> = (
-  pagination: IOffsetParams,
+/** Запрос страницы по смещению. */
+export type OffsetQueryFn<
+  TItem,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> = (
+  page: IOffsetContext,
   args: TArgs,
-) => Promise<IApiResponse<IPagedResponse<TItem>>>;
+) => Promise<IApiResponse<IOffsetPage<TItem>, TError>>;
 
-export type InfiniteFetchFn<TItem, TArgs = void> = (
-  pagination: IOffsetParams,
+/** Запрос страницы постраничного списка: ответ с обязательным `total`. */
+export type PagedQueryFn<
+  TItem,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> = (
+  page: IOffsetContext,
   args: TArgs,
-) => Promise<IApiResponse<IPagedResponse<TItem>>>;
+) => Promise<IApiResponse<ITotalPage<TItem>, TError>>;
 
-export type MutationFn<TArgs, TData> = (
+/** Страница по непрозрачному серверному курсору. */
+export interface ICursorPage<TItem> {
+  items: TItem[];
+  /** Курсор следующей страницы; `null` — страниц больше нет. */
+  nextCursor: string | null;
+}
+
+export interface ICursorContext extends IRequestContext {
+  /** `null` — первая страница. */
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** Запрос страницы по курсору. */
+export type CursorQueryFn<
+  TItem,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> = (
+  page: ICursorContext,
   args: TArgs,
-) => Promise<IApiResponse<TData>>;
+) => Promise<IApiResponse<ICursorPage<TItem>, TError>>;
+
+/** Ключ элемента списка. */
+export type ItemKey = string | number;
+
+/** Элемент по ключу или по условию. */
+export type ItemMatcher<TItem> = ItemKey | ((item: TItem) => boolean);
+
+/**
+ * Источник события для перезапроса: подписка, возвращающая отписку.
+ * Например, `callback => network.onOnline(callback)`.
+ */
+export type RefetchTrigger = (callback: () => void) => () => void;
+
+/**
+ * Активность приложения (вкладка видима, приложение на переднем плане).
+ * Структурно совпадает с `IAppStateService`.
+ */
+export interface IActivitySource {
+  readonly isActive: boolean;
+  onChange(callback: (isActive: boolean) => void): () => void;
+}
+
+export const isCancelError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { isCanceled?: unknown }).isCanceled === true;
+
+const readField = (source: object, key: string): unknown =>
+  (source as Record<string, unknown>)[key];
+
+/** Брошенное значение → `IHolderError`: сообщение, статус и код сохраняются. */
+export const toHolderError = (error: unknown): IHolderError => {
+  if (typeof error === "string") return { message: error };
+
+  if (typeof error === "object" && error !== null) {
+    const message = readField(error, "message");
+    const status = readField(error, "status");
+    const code = readField(error, "code");
+
+    if (typeof message === "string") {
+      return {
+        message,
+        status: typeof status === "number" ? status : undefined,
+        code:
+          typeof code === "string" || typeof code === "number"
+            ? code
+            : undefined,
+      };
+    }
+  }
+
+  return { message: "Unknown error", details: error };
+};

@@ -7,7 +7,7 @@ import {
   UserDto,
 } from "@shared/api/gen/main/model";
 import { createInjectDecorator, SupportInitialize } from "@shared/lib/di";
-import { IEntityHolderResult, IHolderError } from "@shared/lib/holders";
+import type { IHolderError, IHolderResult } from "@shared/lib/holders";
 import { ApiError, ApiResponse } from "@shared/lib/http";
 
 import type { AccessScope, Permission } from "../lib/permissions";
@@ -70,9 +70,9 @@ export interface IUserStore {
    * Загрузить текущего пользователя с сервера. Если данные уже есть —
    * обновляет их «тихо» (не сбрасывая видимое состояние).
    */
-  load(): Promise<IEntityHolderResult<UserDto, IHolderError>>;
+  load(): Promise<IHolderResult<UserDto>>;
   /** Принудительное фоновое обновление. */
-  refresh(): Promise<IEntityHolderResult<UserDto, IHolderError>>;
+  refresh(): Promise<IHolderResult<UserDto>>;
   updateProfile(
     data: IProfileUpdateRequestDto,
   ): Promise<ApiResponse<ProfileDto, ApiError>>;

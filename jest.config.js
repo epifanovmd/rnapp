@@ -39,10 +39,10 @@ module.exports = {
     "^@shared(.*)$": "<rootDir>/src/shared$1",
   },
   collectCoverageFrom: [
-    "src/shared/lib/holders/**/*.{ts,tsx}",
-    "!src/shared/lib/holders/**/index.ts",
-    "!src/shared/lib/holders/**/*.types.ts",
-    "!src/shared/lib/holders/**/__tests__/**",
+    "src/shared/lib/{holders,filters}/**/*.{ts,tsx}",
+    "!src/shared/lib/{holders,filters}/**/index.ts",
+    "!src/shared/lib/{holders,filters}/**/*.types.ts",
+    "!src/shared/lib/{holders,filters}/**/__tests__/**",
     "src/shared/lib/holders/holder.types.ts",
   ],
   coverageThreshold: {

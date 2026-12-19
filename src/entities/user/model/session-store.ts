@@ -20,7 +20,10 @@ export class SessionStore implements ISessionStore {
   public sessionsHolder = new CollectionHolder<SessionDto>({
     keyExtractor: s => s.id,
   });
-  public terminateMutation = new MutationHolder<string, void>();
+  public terminateMutation = new MutationHolder<string, void>({
+    mutationFn: (id, { signal }) => this._api.terminateSession(id, { signal }),
+    onSuccess: (_, id) => this.sessionsHolder.removeItem(id),
+  });
 
   private _toModels = createModelMapper<SessionDto, SessionModel>(
     s => s.id,
@@ -52,21 +55,14 @@ export class SessionStore implements ISessionStore {
 
   async load() {
     await this.sessionsHolder.fromApi(
-      () => this._api.getSessions({ limit: SESSIONS_LIMIT }),
+      ({ signal }) =>
+        this._api.getSessions({ limit: SESSIONS_LIMIT }, { signal }),
       page => page.items,
     );
   }
 
   async terminateSession(sessionId: string) {
-    await this.terminateMutation.execute(sessionId, async id => {
-      const res = await this._api.terminateSession(id);
-
-      if (!res.error) {
-        this.sessionsHolder.removeItem(id);
-      }
-
-      return res;
-    });
+    await this.terminateMutation.mutate(sessionId);
   }
 
   async terminateOtherSessions() {

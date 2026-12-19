@@ -13,7 +13,6 @@ summary: Конкретные бэкенды поверх shared/lib/http — о
 | Группа    | Экспорт                                                                                                                                                    |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | main      | `IMainApi` (сгенерированный клиент), `IMainHttpClient`, `IMainSession`, `IMainAuthApi`, `MainAuthApi`, `createMain*`, `mainMutator`, `MAIN_HTTP_TIMEOUT`   |
-| пагинация | `toHolderPage`, `IOffsetPage`, `IHolderPage` (`main-pagination.ts`)                                                                                        |
 | dummyjson | `IDummyJsonApi`, `IDummyJsonSession` (+ `login`), `IDummyJsonHttpClient`, `IDummyJsonAuthApi`, `createDummyJson*`, `DUMMYJSON_BASE_URL`, типы `DummyJson*` |
 | общее     | `apiModule`, `ApiClientDeps { session, notifications }`                                                                                                    |
 
@@ -50,9 +49,10 @@ bearerAuth`.
 
 - `api.module.ts` и `api.types.ts` импортируют `notifications/notification.types` и
   `socket/contract` в обход бочек намеренно: бочки тянут RN-компоненты и socket.io/NetInfo.
-- Списки основного бэкенда — `{ items, total, offset, limit }`; для `InfiniteHolder` —
-  адаптер `toHolderPage` через `mapCancelable`, для `CollectionHolder.fromApi` —
-  extractor `page => page.items`.
+- Списки основного бэкенда — `{ items, total, offset, limit }`: `InfiniteHolder` /
+  `PagedHolder` принимают ответ как есть (`queryFn: ({ offset, limit, signal }) =>
+api.getX({ offset, limit }, { signal })`), для `CollectionHolder.fromApi` — `select`
+  `page => page.items`.
 - Публичные эндпоинты (без токена) вызываются с `{ auth: false }` — иначе их 401 уйдёт в
   refresh.
 - Новый генерируемый бэкенд: `defineApi("<name>", …)` в `orval.config.ts` +

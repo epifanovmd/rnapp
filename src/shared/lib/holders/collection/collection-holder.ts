@@ -1,138 +1,169 @@
-import { action, makeObservable } from "mobx";
+import { isEqual } from "lodash";
+import { action, makeObservable, observable } from "mobx";
 
 import { BaseListHolder } from "../base/base-list-holder";
+import { type IFetchOptions } from "../entity/entity-holder";
 import {
-  CollectionFetchFn,
   HolderStatus,
-  IApiResponse,
-  IHolderError,
+  type IApiResponse,
+  type IHolderError,
+  type IHolderResult,
+  type IRequestContext,
+  type ItemKey,
+  type QueryFn,
 } from "../holder.types";
 
-export interface ICollectionHolderOptions<TItem, TArgs = void> {
-  onFetch?: CollectionFetchFn<TItem, TArgs>;
-  keyExtractor?: (item: TItem) => string | number;
+export interface ICollectionHolderOptions<
+  TItem,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> {
+  queryFn?: QueryFn<TItem[], TArgs, TError>;
+  /** Ключ элемента: поиск, обновление и удаление по ключу. */
+  keyExtractor?: (item: TItem) => ItemKey;
 }
 
-export interface ICollectionHolderResult<TItem, TError extends IHolderError> {
-  data: TItem[] | null;
-  error: TError | null;
-}
+const identity = <T>(value: T): T => value;
 
+/** Список целиком, без пагинации. */
 export class CollectionHolder<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
 > extends BaseListHolder<TItem, TError> {
-  private readonly _onFetch?: CollectionFetchFn<TItem, TArgs>;
+  private readonly _queryFn?: QueryFn<TItem[], TArgs, TError>;
+  private _args: TArgs | undefined = undefined;
+  /** Аргументы показанных данных: к ним возвращает отмена; `null` — ещё не грузили. */
+  private _settledParams: { args: TArgs | undefined } | null = null;
 
-  constructor(options?: ICollectionHolderOptions<TItem, TArgs>) {
+  constructor(options?: ICollectionHolderOptions<TItem, TArgs, TError>) {
     super(options?.keyExtractor);
+    this._queryFn = options?.queryFn;
 
-    makeObservable(this, {
-      setItems: action,
-      reset: action,
+    makeObservable<this, "_args">(this, {
+      _args: observable.ref,
+      load: action.bound,
+      refresh: action.bound,
+      fromApi: action.bound,
+      setItems: action.bound,
+      reset: action.bound,
     });
-
-    this._onFetch = options?.onFetch;
   }
 
-  setItems(items: TItem[]) {
-    this.items = items;
-    this.status = HolderStatus.Success;
-    this.error = null;
+  /** Аргументы последней загрузки. */
+  get args(): TArgs | undefined {
+    return this._args;
   }
 
-  reset() {
-    this.items = [];
-    this.status = HolderStatus.Idle;
-    this.error = null;
+  load(args: TArgs): Promise<IHolderResult<TItem[], TError>> {
+    this._args = args;
+
+    return this._fetch(context => this._query(args, context), identity, false);
   }
 
-  prependItem(item: TItem) {
-    this.items = [item, ...this.items];
+  /** Фоновая перезагрузка; без аргумента — с аргументами последней загрузки. */
+  refresh(args?: TArgs): Promise<IHolderResult<TItem[], TError>> {
+    const next = args === undefined ? (this._args as TArgs) : args;
+
+    this._args = next;
+
+    return this._fetch(context => this._query(next, context), identity, true);
   }
 
-  appendItem(item: TItem) {
-    this.items = [...this.items, item];
-  }
+  /**
+   * Загрузка разовым запросом; `select` достаёт список из ответа и должен быть
+   * чистой функцией: запуск других запросов или `reset()` из него не поддерживается.
+   */
+  fromApi(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TItem[], TError>>,
+    options?: IFetchOptions,
+  ): Promise<IHolderResult<TItem[], TError>>;
+  fromApi<TResponse>(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TResponse, TError>>,
+    select: (response: TResponse) => TItem[],
+    options?: IFetchOptions,
+  ): Promise<IHolderResult<TItem[], TError>>;
+  fromApi<TResponse>(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TResponse, TError>>,
+    selectOrOptions?: ((response: TResponse) => TItem[]) | IFetchOptions,
+    options?: IFetchOptions,
+  ): Promise<IHolderResult<TItem[], TError>> {
+    // Разовый запрос вытесняет незавершённую загрузку и относится к показанному.
+    if (this._settledParams) this._args = this._settledParams.args;
 
-  removeItem(predicate: ((item: TItem) => boolean) | string | number) {
-    const fn = this._normalizePredicate(predicate);
-
-    this.items = this.items.filter(item => !fn(item));
-  }
-
-  async fromApi<TResponse = TItem[], TApiError extends IHolderError = TError>(
-    fn: () => Promise<IApiResponse<TResponse, TApiError>>,
-    extractor?: (response: TResponse) => TItem[],
-    options?: { refresh?: boolean },
-  ): Promise<ICollectionHolderResult<TItem, TApiError>> {
-    return this._fetch(fn, extractor, options?.refresh ?? false);
-  }
-
-  async load(
-    ..._args: TArgs extends void ? [] : [args: TArgs]
-  ): Promise<ICollectionHolderResult<TItem, TError>> {
-    return this._runFetch(_args[0] as TArgs, false);
-  }
-
-  async refresh(
-    ..._args: TArgs extends void ? [] : [args: TArgs]
-  ): Promise<ICollectionHolderResult<TItem, TError>> {
-    return this._runFetch(_args[0] as TArgs, true);
-  }
-
-  private async _runFetch(
-    args: TArgs,
-    isRefresh: boolean,
-  ): Promise<ICollectionHolderResult<TItem, TError>> {
-    if (!this._onFetch) {
-      console.warn(
-        "[CollectionHolder] load/refresh called but no onFetch was provided in options.",
-      );
-
-      return { data: null, error: null };
+    if (typeof selectOrOptions === "function") {
+      return this._fetch(fn, selectOrOptions, options?.refresh ?? false);
     }
 
-    const onFetch = this._onFetch;
-
     return this._fetch(
-      () => onFetch(args) as Promise<IApiResponse<TItem[], TError>>,
-      undefined,
-      isRefresh,
+      fn,
+      // Без `select` перегрузка принимает только `IApiResponse<TItem[]>`:
+      // здесь `TResponse` = `TItem[]`, но реализация перегрузок этого не знает.
+      response => response as unknown as TItem[],
+      selectOrOptions?.refresh ?? false,
     );
   }
 
-  private _fetch<TResponse, TApiError extends IHolderError>(
-    fn: () => Promise<IApiResponse<TResponse, TApiError>>,
-    extractor: ((response: TResponse) => TItem[]) | undefined,
+  /** Список для текущих аргументов: ошибка запроса с ними его не стирает. */
+  setItems(items: TItem[]) {
+    this._replaceItems(items);
+    this._settledParams = { args: this._args };
+    this._commit(HolderStatus.Success);
+  }
+
+  /** Сброс в исходное состояние; идущий запрос отменяется. */
+  reset() {
+    this._abortActive();
+    this._replaceItems([]);
+    this._args = undefined;
+    this._settledParams = null;
+    this._commit(HolderStatus.Idle);
+  }
+
+  private _query(args: TArgs, context: IRequestContext) {
+    if (!this._queryFn) {
+      throw new Error("[CollectionHolder] queryFn is not configured.");
+    }
+
+    return this._queryFn(args, context);
+  }
+
+  private _fetch<TResponse>(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TResponse, TError>>,
+    select: (response: TResponse) => TItem[],
     isRefresh: boolean,
-  ): Promise<ICollectionHolderResult<TItem, TApiError>> {
-    return this._request<
-      TResponse,
-      TApiError,
-      ICollectionHolderResult<TItem, TApiError>
-    >(fn, {
-      onStart: () => (isRefresh ? this.setRefreshing() : this.setLoading()),
+  ): Promise<IHolderResult<TItem[], TError>> {
+    // Параметры запроса фиксируются при старте: обработчики не читают изменяемые поля.
+    const args = this._args;
+
+    return this._request<TResponse, TItem[]>(signal => fn({ signal }), {
+      onStart: () => {
+        this.status =
+          isRefresh && this._hasSettled
+            ? HolderStatus.Refreshing
+            : HolderStatus.Loading;
+        this.error = null;
+      },
+      onSettle: () => {
+        this._settledParams = { args };
+      },
+      onCancel: () => {
+        this._restoreSettled();
+        this._args = this._settledParams?.args;
+      },
+      onError: error => {
+        // Список других аргументов не показывается под новыми.
+        if (this._settledParams && !isEqual(this._settledParams.args, args))
+          this._replaceItems([]);
+        this._commit(HolderStatus.Error, error);
+      },
       onSuccess: data => {
-        const items =
-          data == null
-            ? []
-            : extractor
-              ? extractor(data)
-              : (data as unknown as TItem[]);
+        const items = data === null ? [] : select(data);
 
         this.setItems(items);
 
-        return { data: items, error: null };
+        return items;
       },
-      onError: error => {
-        this.setError(error as unknown as TError);
-
-        return { data: null, error };
-      },
-      onCancel: () => this._restoreStatus(this.items.length > 0),
-      skipped: () => ({ data: null, error: null }),
     });
   }
 }

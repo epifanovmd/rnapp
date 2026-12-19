@@ -1,278 +1,274 @@
-import {
-  action,
-  computed,
-  makeObservable,
-  observable,
-  runInAction,
-} from "mobx";
+import { isEqual } from "lodash";
+import { action, computed, makeObservable, observable } from "mobx";
 
 import { BaseListHolder } from "../base/base-list-holder";
 import {
   HolderStatus,
-  IApiResponse,
-  IHolderError,
-  IPagedResponse,
-  PagedFetchFn,
+  type IHolderError,
+  type IHolderResult,
+  type ItemKey,
+  type ITotalPage,
+  type PagedQueryFn,
 } from "../holder.types";
 
-export interface IPagedHolderPagination {
+const DEFAULT_PAGE_SIZE = 20;
+
+export interface IPagedHolderOptions<
+  TItem,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> {
+  queryFn?: PagedQueryFn<TItem, TArgs, TError>;
+  keyExtractor?: (item: TItem) => ItemKey;
+  pageSize?: number;
+  /** Страница первой загрузки (например, из URL). */
+  initialPage?: number;
+}
+
+/** Номер и размер страницы с аргументами — что показано. */
+interface IPagingState<TArgs> {
   page: number;
   pageSize: number;
-  totalCount: number;
+  args: TArgs | undefined;
+  hasArgs: boolean;
 }
 
-export interface IPagedHolderOptions<TItem, TArgs = void> {
-  onFetch?: PagedFetchFn<TItem, TArgs>;
-  keyExtractor?: (item: TItem) => string | number;
-  pageSize?: number;
-}
+/** Те же страница, размер и аргументы. */
+const isSamePage = <TArgs>(
+  left: IPagingState<TArgs>,
+  right: IPagingState<TArgs>,
+): boolean =>
+  left.page === right.page &&
+  left.pageSize === right.pageSize &&
+  isEqual(left.args, right.args);
 
-export interface IPagedHolderResult<TItem, TError extends IHolderError> {
-  data: TItem[] | null;
-  totalCount: number;
-  error: TError | null;
-}
-
+/** Постраничный список: одна текущая страница. */
 export class PagedHolder<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
 > extends BaseListHolder<TItem, TError> {
-  pagination: IPagedHolderPagination;
+  page: number;
+  pageSize: number;
+  totalCount = 0;
 
-  lastArgs: TArgs | null = null;
+  private readonly _queryFn?: PagedQueryFn<TItem, TArgs, TError>;
+  private _args: TArgs | undefined = undefined;
+  private _hasArgs = false;
+  /** Параметры показанной страницы: к ним возвращает отмена. */
+  private _settledPaging: IPagingState<TArgs> = {
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+    args: undefined,
+    hasArgs: false,
+  };
 
-  private readonly _onFetch?: PagedFetchFn<TItem, TArgs>;
-
-  constructor(options?: IPagedHolderOptions<TItem, TArgs>) {
+  constructor(options?: IPagedHolderOptions<TItem, TArgs, TError>) {
     super(options?.keyExtractor);
+    this._queryFn = options?.queryFn;
+    this.page = Math.max(1, options?.initialPage ?? 1);
+    this.pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
+    this._settledPaging = this._pagingState();
 
-    this.pagination = {
-      page: 1,
-      pageSize: options?.pageSize ?? 20,
-      totalCount: 0,
-    };
-
-    makeObservable(this, {
-      pagination: observable,
-      lastArgs: observable.ref,
+    makeObservable<this, "_args">(this, {
+      _args: observable.ref,
+      page: observable,
+      pageSize: observable,
+      totalCount: observable,
 
       pageCount: computed,
       hasNextPage: computed,
       hasPrevPage: computed,
       offset: computed,
 
-      setPage: action,
-      setPageSize: action,
-      setPagination: action,
-      setItems: action,
-      prependItem: action,
-      appendItem: action,
-      removeItem: action,
-      reset: action,
+      load: action.bound,
+      refresh: action.bound,
+      goToPage: action.bound,
+      nextPage: action.bound,
+      prevPage: action.bound,
+      setPageSize: action.bound,
+      setItems: action.bound,
+      reset: action.bound,
     });
-
-    this._onFetch = options?.onFetch;
   }
 
   get pageCount() {
-    const { pageSize, totalCount } = this.pagination;
-
-    return pageSize > 0 ? Math.max(1, Math.ceil(totalCount / pageSize)) : 1;
+    return Math.max(1, Math.ceil(this.totalCount / this.pageSize));
   }
 
   get hasNextPage() {
-    return this.pagination.page < this.pageCount;
+    return this.page < this.pageCount;
   }
 
   get hasPrevPage() {
-    return this.pagination.page > 1;
+    return this.page > 1;
   }
 
   get offset() {
-    const { page, pageSize } = this.pagination;
-
-    return (page - 1) * pageSize;
+    return (this.page - 1) * this.pageSize;
   }
 
-  setPage(page: number) {
-    this.pagination = { ...this.pagination, page: Math.max(1, page) };
+  /** Аргументы последней загрузки. */
+  get args(): TArgs | undefined {
+    return this._args;
   }
 
-  setPageSize(pageSize: number) {
-    this.pagination = { ...this.pagination, pageSize, page: 1 };
+  /** Загрузка текущей страницы; новые аргументы возвращают на первую. */
+  load(args: TArgs): Promise<IHolderResult<TItem[], TError>> {
+    if (this._hasArgs && !isEqual(args, this._args)) this.page = 1;
+
+    this._args = args;
+    this._hasArgs = true;
+
+    return this._fetchPage(false);
   }
 
-  setPagination(update: Partial<IPagedHolderPagination>) {
-    this.pagination = { ...this.pagination, ...update };
+  /** Фоновая перезагрузка текущей страницы. */
+  refresh(): Promise<IHolderResult<TItem[], TError>> {
+    return this._fetchPage(true);
   }
 
-  setItems(items: TItem[], totalCount: number) {
-    this.items = items;
-    this.pagination = { ...this.pagination, totalCount };
-    this.status = HolderStatus.Success;
-    this.error = null;
-  }
-
-  reset() {
-    this.items = [];
-    this.status = HolderStatus.Idle;
-    this.error = null;
-    this.lastArgs = null;
-    this.pagination = { ...this.pagination, page: 1, totalCount: 0 };
-  }
-
-  prependItem(item: TItem) {
-    this.items = [item, ...this.items];
-    this.pagination = {
-      ...this.pagination,
-      totalCount: this.pagination.totalCount + 1,
-    };
-  }
-
-  appendItem(item: TItem) {
-    this.items = [...this.items, item];
-    this.pagination = {
-      ...this.pagination,
-      totalCount: this.pagination.totalCount + 1,
-    };
-  }
-
-  removeItem(predicate: ((item: TItem) => boolean) | string | number) {
-    const fn = this._normalizePredicate(predicate);
-
-    const items = this.items.filter(item => !fn(item));
-    const removed = this.items.length - items.length;
-
-    this.items = items;
-    this.pagination = {
-      ...this.pagination,
-      totalCount: Math.max(0, this.pagination.totalCount - removed),
-    };
-  }
-
-  async fromApi<TResponse, TApiError extends IHolderError = TError>(
-    fn: () => Promise<IApiResponse<TResponse, TApiError>>,
-    extractor: (response: TResponse) => { items: TItem[]; totalCount: number },
-    options?: { refresh?: boolean },
-  ): Promise<IPagedHolderResult<TItem, TApiError>> {
-    return this._fetch(fn, extractor, options?.refresh ?? false);
-  }
-
-  async load(
-    ..._args: TArgs extends void ? [] : [args: TArgs]
-  ): Promise<IPagedHolderResult<TItem, TError>> {
-    const args = _args[0] as TArgs;
-
-    runInAction(() => {
-      this.lastArgs = args ?? null;
-      this.pagination = { ...this.pagination, page: 1 };
-    });
-
-    return this._runFetch(args, false);
-  }
-
-  async reload(options?: {
-    refresh?: boolean;
-  }): Promise<IPagedHolderResult<TItem, TError>> {
-    return this._runFetch(this.lastArgs as TArgs, options?.refresh ?? false);
-  }
-
-  async goToPage(
+  /** Переход на страницу; после загрузки номер ограничен числом страниц. */
+  goToPage(
     page: number,
     options?: { refresh?: boolean },
-  ): Promise<IPagedHolderResult<TItem, TError>> {
-    runInAction(() => {
-      this.pagination = {
-        ...this.pagination,
-        page: Math.max(1, Math.min(page, this.pageCount)),
-      };
-    });
+  ): Promise<IHolderResult<TItem[], TError>> {
+    const upper = this._hasSettled ? this.pageCount : Infinity;
 
-    return this._runFetch(this.lastArgs as TArgs, options?.refresh ?? false);
+    this.page = Math.max(1, Math.min(page, upper));
+
+    return this._fetchPage(options?.refresh ?? false);
   }
 
-  async nextPage(): Promise<IPagedHolderResult<TItem, TError>> {
-    if (!this.hasNextPage)
-      return {
-        data: this.items,
-        totalCount: this.pagination.totalCount,
-        error: null,
-      };
-
-    return this.goToPage(this.pagination.page + 1);
+  nextPage(): Promise<IHolderResult<TItem[], TError>> {
+    return this.goToPage(this.page + 1);
   }
 
-  async prevPage(): Promise<IPagedHolderResult<TItem, TError>> {
-    if (!this.hasPrevPage)
-      return {
-        data: this.items,
-        totalCount: this.pagination.totalCount,
-        error: null,
-      };
-
-    return this.goToPage(this.pagination.page - 1);
+  prevPage(): Promise<IHolderResult<TItem[], TError>> {
+    return this.goToPage(this.page - 1);
   }
 
-  private async _runFetch(
-    args: TArgs,
-    isRefresh: boolean,
-  ): Promise<IPagedHolderResult<TItem, TError>> {
-    if (!this._onFetch) {
-      console.warn(
-        "[PagedHolder] load/reload/goToPage called but no onFetch was provided in options.",
-      );
+  /**
+   * Новый размер страницы: возврат на первую и загрузка, если уже грузили или
+   * грузят (идущий запрос отменяется). До первой загрузки — только параметры.
+   */
+  setPageSize(pageSize: number): Promise<IHolderResult<TItem[], TError>> {
+    this.pageSize = pageSize;
+    this.page = 1;
 
-      return { data: null, totalCount: 0, error: null };
+    if (!this._hasArgs && !this._hasSettled && this.isIdle) {
+      this._settledPaging = this._pagingState();
+
+      return Promise.resolve({ data: null, error: null, isCanceled: true });
     }
 
-    const onFetch = this._onFetch;
-    const { page, pageSize } = this.pagination;
-    const offset = (page - 1) * pageSize;
-
-    return this._fetch(
-      () =>
-        onFetch({ offset, limit: pageSize }, args) as Promise<
-          IApiResponse<IPagedResponse<TItem>, TError>
-        >,
-      pagedRes => {
-        const items = pagedRes.data ?? [];
-
-        return {
-          items,
-          totalCount: pagedRes.totalCount ?? pagedRes.count ?? items.length,
-        };
-      },
-      isRefresh,
-    );
+    return this._fetchPage(false);
   }
 
-  private _fetch<TResponse, TApiError extends IHolderError>(
-    fn: () => Promise<IApiResponse<TResponse, TApiError>>,
-    extractor: (response: TResponse) => { items: TItem[]; totalCount: number },
+  /** Страница для текущих параметров: отмена идущего перехода её не заменит. */
+  setItems(items: TItem[], totalCount: number) {
+    this._replaceItems(items);
+    this.totalCount = totalCount;
+    this._settledPaging = this._pagingState();
+    this._commit(HolderStatus.Success);
+  }
+
+  /** Сброс в исходное состояние; идущий запрос отменяется. */
+  reset() {
+    this._abortActive();
+    this._replaceItems([]);
+    this.totalCount = 0;
+    this.page = 1;
+    this._args = undefined;
+    this._hasArgs = false;
+    this._settledPaging = this._pagingState();
+    this._commit(HolderStatus.Idle);
+  }
+
+  protected override _onCountChanged(delta: number) {
+    this.totalCount = Math.max(0, this.totalCount + delta);
+  }
+
+  private _pagingState(): IPagingState<TArgs> {
+    return {
+      page: this.page,
+      pageSize: this.pageSize,
+      args: this._args,
+      hasArgs: this._hasArgs,
+    };
+  }
+
+  private async _fetchPage(
     isRefresh: boolean,
-  ): Promise<IPagedHolderResult<TItem, TApiError>> {
-    return this._request<
-      TResponse,
-      TApiError,
-      IPagedHolderResult<TItem, TApiError>
-    >(fn, {
-      onStart: () => (isRefresh ? this.setRefreshing() : this.setLoading()),
-      onSuccess: data => {
-        const { items, totalCount } =
-          data == null ? { items: [], totalCount: 0 } : extractor(data);
+  ): Promise<IHolderResult<TItem[], TError>> {
+    const queryFn = this._queryFn;
+    // Параметры запроса фиксируются при старте: обработчики не читают изменяемые поля.
+    const request = this._pagingState();
+    const args = request.args as TArgs;
+    const offset = (request.page - 1) * request.pageSize;
+    const limit = request.pageSize;
+    let redirect: Promise<IHolderResult<TItem[], TError>> | null = null;
 
-        this.setItems(items, totalCount);
+    const result = await this._request<ITotalPage<TItem>, TItem[]>(
+      signal => {
+        if (!queryFn) {
+          throw new Error("[PagedHolder] queryFn is not configured.");
+        }
 
-        return { data: items, totalCount, error: null };
+        return queryFn({ offset, limit, signal }, args);
       },
-      onError: error => {
-        this.setError(error as unknown as TError);
+      {
+        onStart: () => {
+          this.status =
+            isRefresh && this._hasSettled
+              ? HolderStatus.Refreshing
+              : HolderStatus.Loading;
+          this.error = null;
+        },
+        onSettle: () => {
+          if (!redirect) this._settledPaging = request;
+        },
+        onCancel: () => {
+          this._restoreSettled();
+          ({
+            page: this.page,
+            pageSize: this.pageSize,
+            args: this._args,
+            hasArgs: this._hasArgs,
+          } = this._settledPaging);
+        },
+        onError: error => {
+          // Страница других параметров не показывается под новыми.
+          if (this._hasSettled && !isSamePage(this._settledPaging, request)) {
+            this._replaceItems([]);
+            // Общее число другой выдачи не описывает эту; другой страницы — описывает.
+            if (!isEqual(this._settledPaging.args, request.args)) {
+              this.totalCount = 0;
+            }
+          }
+          this._commit(HolderStatus.Error, error);
+        },
+        onSuccess: page => {
+          const items = page?.items ?? [];
+          const totalCount = page?.total ?? 0;
+          const lastPage = Math.max(1, Math.ceil(totalCount / limit));
 
-        return { data: null, totalCount: 0, error };
+          // Страница опустела (удалили последние элементы): пустой ответ не
+          // применяется — сразу запрос последней существующей страницы.
+          if (items.length === 0 && request.page > lastPage) {
+            this.page = lastPage;
+            redirect = this._fetchPage(isRefresh);
+
+            return null;
+          }
+
+          this.setItems(items, totalCount);
+
+          return items;
+        },
       },
-      onCancel: () => this._restoreStatus(this.items.length > 0),
-      skipped: () => ({ data: null, totalCount: 0, error: null }),
-    });
+    );
+
+    return redirect ?? result;
   }
 }

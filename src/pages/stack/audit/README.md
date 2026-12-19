@@ -17,11 +17,13 @@ Deep link — `audit`. Открывается из меню вкладки Setti
 
 ## Устройство
 
-- Данные — `IAuditStore`: `load()` при монтировании и на pull-to-refresh, `loadMore()` на
-  `onEndReached`; список — `auditStore.events`, состояние — `eventsHolder`
-  (`CursorHolder`).
+- Данные — `IAuditStore`: `load()` при монтировании, `refresh()` на pull-to-refresh
+  (`refreshing` — `isRefreshing`, список остаётся виден), `loadMore()` на `onEndReached`;
+  список — `auditStore.events`, состояние — `eventsHolder` (`FeedHolder`).
 - `FlatList`: пустой список — спиннер, текст ошибки или «Событий нет»; футер — спиннер
-  подгрузки или кнопка «повторить» при `isLoadMoreError`.
+  подгрузки, «повторить» при `isLoadMoreError` или «Не удалось обновить — повторить»
+  (`refresh()`) при ошибке обновления непустой ленты. `loadMore()` холдер выполняет
+  только при `canLoadMore`.
 - Строка события — `renderEvent` в том же файле: тип, дата · IP, user agent.
 - Своего VM и сокета нет: realtime-обновление журнала живёт в `entities/audit`.
 
@@ -32,7 +34,7 @@ Deep link — `audit`. Открывается из меню вкладки Setti
 
 ## Gotcha
 
-- Курсор непрозрачный и хранится в сторе (`nextCursor` сервера), а не выводится из
-  элементов — страница только вызывает `load`/`loadMore`.
+- Курсор непрозрачный и хранится в холдере (`nextCursor` сервера), а не выводится из
+  элементов — страница только вызывает `load`/`refresh`/`loadMore`.
 - После ошибки подгрузки `onEndReached` повторно не срабатывает — поэтому повтор вынесен
   в кнопку футера.

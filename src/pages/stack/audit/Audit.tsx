@@ -40,8 +40,8 @@ export const Audit: FC = observer(() => {
         keyExtractor={item => item.id}
         renderItem={renderEvent}
         contentContainerStyle={styles.content}
-        refreshing={holder.isLoading && auditStore.events.length > 0}
-        onRefresh={auditStore.load}
+        refreshing={holder.isRefreshing}
+        onRefresh={auditStore.refresh}
         onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
         ListEmptyComponent={
@@ -59,6 +59,15 @@ export const Audit: FC = observer(() => {
           ) : holder.isLoadMoreError ? (
             <Button size={"small"} appearance={"ghost"} onPress={onEndReached}>
               {"Не удалось загрузить — повторить"}
+            </Button>
+          ) : holder.isError && auditStore.events.length > 0 ? (
+            // Ошибка обновления непустой ленты: ListEmptyComponent её не покажет.
+            <Button
+              size={"small"}
+              appearance={"ghost"}
+              onPress={auditStore.refresh}
+            >
+              {"Не удалось обновить — повторить"}
             </Button>
           ) : null
         }

@@ -1,8 +1,8 @@
 import {
   FilterHolder,
   FiltersHolder,
-  IFilterOption,
-} from "@shared/lib/holders";
+  type IFilterOption,
+} from "@shared/lib/filters";
 import { mergeRefs } from "@shared/lib/hooks/merge-refs";
 import {
   BottomSheet,
@@ -147,7 +147,7 @@ export const CustomFilter = observer(
               <Col key={index} gap={8} mb={16}>
                 <Row alignItems={"center"} justifyContent={"space-between"}>
                   <Text textStyle={"Title_S1"}>{item.title}</Text>
-                  {!item.isEqual && (
+                  {!item.isDefault && (
                     <Button
                       appearance={"ghost"}
                       title={"Сбросить"}
@@ -191,7 +191,7 @@ export const CustomFilter = observer(
             disabled={!filter.isDirty}
             title={"Применить"}
           />
-          {!filter.isEqual && (
+          {!filter.isDefault && (
             <BottomSheet.Footer.SecondaryButton
               title={"Сбросить"}
               onPress={() => {

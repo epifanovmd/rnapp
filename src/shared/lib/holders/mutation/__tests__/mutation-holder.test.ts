@@ -2,155 +2,271 @@ import {
   cancelError,
   cancelResponse,
   deferred,
+  flush,
 } from "../../__tests__/holder-test-utils";
 import { testRuntime } from "../../__tests__/test-runtime";
-import { MutationHolder } from "../mutation-holder";
-
-afterEach(() => {
-  testRuntime.restoreAllMocks();
-  testRuntime.useRealTimers();
-});
+import {
+  type IApiResponse,
+  type IHolderResult,
+  RequestStatus,
+} from "../../holder.types";
+import { type IMutationContext, MutationHolder } from "../mutation-holder";
 
 describe("MutationHolder", () => {
-  it("executes configured and inline mutations", async () => {
+  it("mutates, stores data and variables", async () => {
     const holder = new MutationHolder<number, string>({
-      onMutate: async value => ({ data: String(value) }),
+      mutationFn: async value => ({ data: `v${value}` }),
     });
 
-    await expect(holder.execute(2)).resolves.toEqual({
-      data: "2",
+    expect(holder.isIdle).toBe(true);
+
+    const pending = holder.mutate(1);
+
+    expect(holder.isLoading).toBe(true);
+    expect(holder.isBusy).toBe(true);
+    expect(holder.variables).toBe(1);
+
+    expect(await pending).toEqual({
+      data: "v1",
       error: null,
+      isCanceled: false,
     });
     expect(holder.isSuccess).toBe(true);
-    await expect(
-      holder.execute(3, async value => ({ data: `inline-${value}` })),
-    ).resolves.toMatchObject({ data: "inline-3" });
-    await expect(
-      holder.run(async () => ({ data: "run" })),
-    ).resolves.toMatchObject({ data: "run" });
-    holder.reset();
-    expect(holder.isIdle).toBe(true);
+    expect(holder.data).toBe("v1");
   });
 
-  it("handles errors, empty data, cancellation and missing functions", async () => {
-    const holder = new MutationHolder<void, string>();
-    const warn = testRuntime
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
+  it("stores response errors and thrown errors", async () => {
+    const holder = new MutationHolder<boolean, string>({
+      mutationFn: async shouldThrow => {
+        if (shouldThrow) throw new Error("thrown");
 
-    await expect(holder.execute()).resolves.toEqual({
-      data: null,
-      error: null,
+        return { error: { message: "bad" } };
+      },
     });
-    const error = { message: "api" };
 
-    await expect(holder.run(async () => ({ error }))).resolves.toMatchObject({
-      error,
-    });
+    expect((await holder.mutate(false)).error).toEqual({ message: "bad" });
     expect(holder.isError).toBe(true);
-    await expect(holder.run(async () => ({ data: null }))).resolves.toEqual({
-      data: null,
-      error: null,
-    });
-    await expect(holder.run(async () => cancelResponse)).resolves.toEqual({
-      data: null,
-      error: null,
-      isCanceled: true,
-    });
-    await expect(
-      holder.run(async () => {
-        throw cancelError;
-      }),
-    ).resolves.toEqual({ data: null, error: null, isCanceled: true });
-    await expect(
-      holder.run(async () => {
-        throw new Error("boom");
-      }),
-    ).resolves.toMatchObject({ error: { message: "boom" } });
-    await expect(
-      holder.execute(undefined, async () => ({ error })),
-    ).resolves.toMatchObject({ error });
-    await expect(
-      holder.execute(undefined, async () => ({ data: null })),
-    ).resolves.toEqual({ data: null, error: null });
-    await expect(
-      holder.execute(undefined, async () => cancelResponse),
-    ).resolves.toEqual({ data: null, error: null, isCanceled: true });
-    await expect(
-      holder.execute(undefined, async () => {
-        throw cancelError;
-      }),
-    ).resolves.toEqual({ data: null, error: null, isCanceled: true });
-    await expect(
-      holder.execute(undefined, async () => {
-        throw new Error("execute");
-      }),
-    ).resolves.toMatchObject({ error: { message: "execute" } });
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect((await holder.mutate(true)).error?.message).toBe("thrown");
   });
 
-  it("applies only the result of the latest call", async () => {
-    const slow = deferred<{ error: { message: string } }>();
-    const holder = new MutationHolder<number, string>();
-    const first = holder.execute(1, async () => await slow.promise);
+  it("reports a missing mutationFn as an error", async () => {
+    const holder = new MutationHolder();
 
-    await holder.execute(2, async value => ({ data: String(value) }));
-    slow.resolve({ error: { message: "stale" } });
-    await expect(first).resolves.toEqual({
-      data: null,
-      error: { message: "stale" },
+    expect((await holder.mutate()).error?.message).toContain("mutationFn");
+  });
+
+  it("awaits callbacks before success and passes args", async () => {
+    const gate = deferred<void>();
+    const onSuccess = testRuntime.fn(() => gate.promise);
+    const onSettled = testRuntime.fn();
+    const holder = new MutationHolder<number, string>({
+      mutationFn: async value => ({ data: `v${value}` }),
+      onSuccess,
+      onSettled,
     });
-    expect(holder.isSuccess).toBe(true);
-    expect(holder.error).toBeNull();
-    expect(holder.data).toBe("2");
 
-    const thrown = deferred<{ data: string }>();
-    const second = holder.run(() => thrown.promise);
+    const pending = holder.mutate(2);
 
-    await holder.run(async () => ({ data: "latest" }));
-    thrown.reject(new Error("stale"));
-    await expect(second).resolves.toMatchObject({
-      error: { message: "stale" },
-    });
-    expect(holder.isSuccess).toBe(true);
-    expect(holder.data).toBe("latest");
-
-    const canceled = deferred<typeof cancelResponse>();
-    const third = holder.run(() => canceled.promise);
-    const pending = holder.run(() => new Promise(() => undefined));
-
-    canceled.resolve(cancelResponse);
-    await expect(third).resolves.toMatchObject({ isCanceled: true });
+    await flush();
+    expect(onSuccess).toHaveBeenCalledWith("v2", 2);
     expect(holder.isLoading).toBe(true);
-    expect(pending).toBeInstanceOf(Promise);
+
+    gate.resolve();
+    await pending;
+
+    expect(holder.isSuccess).toBe(true);
+    expect(onSettled).toHaveBeenCalledWith(
+      { data: "v2", error: null, isCanceled: false },
+      2,
+    );
   });
 
-  it("marks canceled results and restores status after the latest call is canceled", async () => {
-    const holder = new MutationHolder<void, string>();
+  it("turns a failing callback into an error", async () => {
+    const onError = testRuntime.fn();
+    const holder = new MutationHolder<void, string>({
+      mutationFn: async () => ({ data: "ok" }),
+      onSuccess: () => {
+        throw new Error("callback");
+      },
+      onError,
+    });
 
-    await expect(
-      holder.execute(undefined, async () => cancelResponse),
-    ).resolves.toEqual({ data: null, error: null, isCanceled: true });
+    const result = await holder.mutate();
+
+    expect(result.error?.message).toBe("callback");
+    expect(onError).toHaveBeenCalledWith({ message: "callback" }, undefined);
+    expect(holder.isError).toBe(true);
+
+    const settledFails = new MutationHolder<void, string>({
+      mutationFn: async () => ({ error: { message: "bad" } }),
+      onSettled: () => {
+        throw "settled";
+      },
+    });
+
+    expect((await settledFails.mutate()).error?.message).toBe("settled");
+  });
+
+  it("treats canceled responses as neither success nor error", async () => {
+    const onSuccess = testRuntime.fn();
+    const onError = testRuntime.fn();
+    const holder = new MutationHolder<boolean, string>({
+      mutationFn: async thrown =>
+        thrown ? Promise.reject(cancelError) : cancelResponse,
+      onSuccess,
+      onError,
+    });
+
+    expect((await holder.mutate(false)).isCanceled).toBe(true);
+    expect((await holder.mutate(true)).isCanceled).toBe(true);
     expect(holder.isIdle).toBe(true);
-    await holder.run(async () => ({ data: "saved" }));
-    await expect(
-      holder.run(async () => {
-        throw cancelError;
-      }),
-    ).resolves.toEqual({ data: null, error: null, isCanceled: true });
-    expect(holder.isSuccess).toBe(true);
-    expect(holder.data).toBe("saved");
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
   });
 
-  it("does not apply a stale successful result over a pending call", async () => {
-    const stale = deferred<{ data: string }>();
-    const holder = new MutationHolder<void, string>();
-    const first = holder.run(() => stale.promise);
+  it("restores success after a canceled call when data exists", async () => {
+    let cancel = false;
+    const holder = new MutationHolder<void, string>({
+      mutationFn: async () => (cancel ? cancelResponse : { data: "ok" }),
+    });
 
-    holder.run(() => new Promise(() => undefined)).then();
-    stale.resolve({ data: "stale" });
-    await expect(first).resolves.toEqual({ data: "stale", error: null });
+    await holder.mutate();
+    cancel = true;
+    await holder.mutate();
+
+    expect(holder.status).toBe(RequestStatus.Success);
+  });
+
+  it("applies only the latest call to state", async () => {
+    const calls: ((value: IApiResponse<string>) => void)[] = [];
+    const holder = new MutationHolder<number, string>({
+      mutationFn: () =>
+        new Promise(resolve => {
+          calls.push(resolve);
+        }),
+    });
+
+    const first = holder.mutate(1);
+    const second = holder.mutate(2);
+
+    calls[1]({ data: "second" });
+    await second;
+    calls[0]({ data: "first" });
+
+    expect((await first).data).toBe("first");
+    expect(holder.data).toBe("second");
+
+    const third = holder.mutate(3);
+    const fourth = holder.mutate(4);
+
+    calls[2]({ data: "third" });
+    await third;
     expect(holder.isLoading).toBe(true);
+    calls[3](cancelResponse);
+    await fourth;
+    calls.length = 0;
+  });
+
+  it("cancel() aborts calls and skips their callbacks", async () => {
+    const onSuccess = testRuntime.fn();
+    let context!: IMutationContext;
+    const request = deferred<IApiResponse<string>>();
+    const holder = new MutationHolder<void, string>({
+      mutationFn: (_, ctx) => {
+        context = ctx;
+
+        return request.promise;
+      },
+      onSuccess,
+    });
+
+    holder.cancel();
+
+    const pending = holder.mutate();
+
+    holder.cancel();
+    expect(context.signal.aborted).toBe(true);
+    expect(holder.isIdle).toBe(true);
+
+    request.resolve({ data: "late" });
+
+    expect((await pending).isCanceled).toBe(true);
+    expect(onSuccess).not.toHaveBeenCalled();
     expect(holder.data).toBeNull();
+  });
+
+  it("reports progress of the latest call", async () => {
+    const request = deferred<IApiResponse<string>>();
+    let context!: IMutationContext;
+    const holder = new MutationHolder<void, string>({
+      mutationFn: (_, ctx) => {
+        context = ctx;
+
+        return request.promise;
+      },
+    });
+
+    const pending = holder.mutate();
+
+    context.onProgress(0.5);
+    expect(holder.progress).toBe(0.5);
+
+    const stale = context;
+
+    holder.mutate();
+    stale.onProgress(0.9);
+    expect(holder.progress).toBeNull();
+
+    holder.reset();
+    request.resolve({ data: "x" });
+    await pending;
+    expect(holder.variables).toBeUndefined();
+  });
+
+  it("runs one-off operations without touching data", async () => {
+    const onSuccess = testRuntime.fn();
+    const holder = new MutationHolder<void, string>({ onSuccess });
+
+    const result: IHolderResult<number> = await holder.run(
+      async ({ signal }) => ({
+        data: signal.aborted ? 0 : 42,
+      }),
+    );
+
+    expect(result.data).toBe(42);
+    expect(holder.data).toBeNull();
+    expect(holder.isSuccess).toBe(true);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("resolves as canceled when canceled synchronously by the request", async () => {
+    const holder: MutationHolder<void, string> = new MutationHolder<
+      void,
+      string
+    >({
+      mutationFn: () => {
+        holder.cancel();
+
+        return new Promise(() => undefined);
+      },
+    });
+
+    expect((await holder.mutate()).isCanceled).toBe(true);
+  });
+
+  it("cancel() keeps success when data exists", async () => {
+    let pending = false;
+    const holder = new MutationHolder<void, string>({
+      mutationFn: async () =>
+        pending ? new Promise(() => undefined) : { data: "ok" },
+    });
+
+    await holder.mutate();
+    pending = true;
+    holder.mutate();
+    holder.cancel();
+
+    expect(holder.status).toBe(RequestStatus.Success);
+    expect(holder.data).toBe("ok");
   });
 });

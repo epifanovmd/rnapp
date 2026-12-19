@@ -1,4 +1,4 @@
-export { BaseHolder } from "./base-holder";
-export { BaseListHolder } from "./base-list-holder";
-export type { IHolderLike } from "./combined-holder";
-export { CombinedHolder } from "./combined-holder";
+export { BaseHolder, type IRequestHandlers } from "./base-holder";
+export { BaseInfiniteHolder } from "./base-infinite-holder";
+export { BaseListHolder, type ItemUpdate } from "./base-list-holder";
+export { CombinedHolder, type IHolderLike } from "./combined-holder";

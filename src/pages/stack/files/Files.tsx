@@ -117,6 +117,15 @@ export const Files: FC = observer(() => {
             >
               {"Не удалось загрузить — повторить"}
             </Button>
+          ) : holder.isError && fileStore.files.length > 0 ? (
+            // Ошибка обновления непустого списка: ListEmptyComponent её не покажет.
+            <Button
+              size={"small"}
+              appearance={"ghost"}
+              onPress={fileStore.refresh}
+            >
+              {"Не удалось обновить — повторить"}
+            </Button>
           ) : null
         }
       />

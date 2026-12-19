@@ -32,12 +32,16 @@ const file = (
 
 const local = { uri: "file:///a.jpg", name: "a.jpg", type: "image/jpeg" };
 
+/** Файлы в списке стора — как уже показанные (обработчики событий их меняют). */
+const seed = (store: FileStore, files: IFileDto[]) =>
+  files.forEach(item => store.filesHolder.appendItem(item));
+
 describe("FileStore", () => {
   it("загруженный файл встаёт в начало списка", async () => {
     const uploadFile = jest.fn(async () => ({ data: [file("f2")] }));
     const store = new FileStore({ uploadFile } as unknown as IMainApi);
 
-    store.filesHolder.setItems([file("f1")], false);
+    seed(store, [file("f1")]);
 
     const res = await store.upload(local);
 
@@ -55,7 +59,7 @@ describe("FileStore", () => {
       deleteFile: jest.fn(async () => ({ data: undefined })),
     } as unknown as IMainApi);
 
-    store.filesHolder.setItems([file("f1"), file("f2")], false);
+    seed(store, [file("f1"), file("f2")]);
     await store.remove("f1");
 
     expect(store.files.map(f => f.id)).toEqual(["f2"]);
@@ -64,10 +68,7 @@ describe("FileStore", () => {
   it("file:processed обновляет только известный файл", () => {
     const store = new FileStore({} as IMainApi);
 
-    store.filesHolder.setItems(
-      [file("f1", "image/jpeg", EFileStatus.processing)],
-      false,
-    );
+    seed(store, [file("f1", "image/jpeg", EFileStatus.processing)]);
     store.handleFileProcessed(file("f1"));
     store.handleFileProcessed(file("f9"));
 
@@ -79,7 +80,7 @@ describe("FileStore", () => {
   it("file:uploaded с другого устройства встаёт в начало, без дублей", () => {
     const store = new FileStore({} as IMainApi);
 
-    store.filesHolder.setItems([file("f1")], false);
+    seed(store, [file("f1")]);
     store.handleFileUploaded(file("f2"));
     store.handleFileUploaded(file("f2"));
 
@@ -89,7 +90,7 @@ describe("FileStore", () => {
   it("file:deleted убирает файл из списка", () => {
     const store = new FileStore({} as IMainApi);
 
-    store.filesHolder.setItems([file("f1"), file("f2")], false);
+    seed(store, [file("f1"), file("f2")]);
     store.handleFileDeleted("f1");
 
     expect(store.files.map(f => f.id)).toEqual(["f2"]);
@@ -160,7 +161,7 @@ describe("FileStore", () => {
   it("изображения — только файлы с image/* типом", () => {
     const store = new FileStore({} as IMainApi);
 
-    store.filesHolder.setItems([file("f1"), file("f2", "text/plain")], false);
+    seed(store, [file("f1"), file("f2", "text/plain")]);
 
     expect(store.images.map(f => f.id)).toEqual(["f1"]);
   });
@@ -178,22 +179,55 @@ describe("FileStore", () => {
     const store = new FileStore({ getMyFiles } as unknown as IMainApi);
 
     await store.load();
-    expect(getMyFiles).toHaveBeenLastCalledWith({
-      mine: true,
-      offset: 0,
-      limit: 20,
-    });
+    expect(getMyFiles).toHaveBeenLastCalledWith(
+      { mine: true, offset: 0, limit: 20 },
+      { signal: expect.any(AbortSignal) },
+    );
 
     await store.setMine(false);
-    expect(getMyFiles).toHaveBeenLastCalledWith({
-      mine: false,
-      offset: 0,
-      limit: 20,
-    });
+    expect(getMyFiles).toHaveBeenLastCalledWith(
+      { mine: false, offset: 0, limit: 20 },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(store.files.map(f => f.id)).toEqual(["f1", "f2"]);
     expect(store.images).toEqual([]);
 
     store.reset();
     expect(store.mine).toBe(true);
+  });
+
+  it("файл, удалённый во время загрузки списка, не возвращается ответом", async () => {
+    const getMyFiles = jest.fn(async () => ({
+      data: { items: [file("f1")], total: 1, offset: 0, limit: 20 },
+    }));
+    const store = new FileStore({ getMyFiles } as unknown as IMainApi);
+    const loading = store.load();
+
+    store.handleFileUploaded(file("x"));
+    store.handleFileDeleted("x");
+    store.handleFileDeleted("f1");
+    await loading;
+
+    expect(store.files).toEqual([]);
+  });
+
+  it("file:processed во время загрузки списка обновляет пришедший файл", async () => {
+    const getMyFiles = jest.fn(async () => ({
+      data: {
+        items: [file("x", "image/jpeg", EFileStatus.processing)],
+        total: 1,
+        offset: 0,
+        limit: 20,
+      },
+    }));
+    const store = new FileStore({ getMyFiles } as unknown as IMainApi);
+    const loading = store.load();
+
+    store.handleFileProcessed(file("x"));
+    await loading;
+
+    expect(store.files.map(f => [f.id, f.status])).toEqual([
+      ["x", EFileStatus.ready],
+    ]);
   });
 });

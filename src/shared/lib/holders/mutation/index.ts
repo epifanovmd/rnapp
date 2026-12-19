@@ -1,13 +1,13 @@
-export type {
-  IMutationHolderOptions,
-  IMutationHolderResult,
+export {
+  type IKeyedMutationHolderOptions,
+  KeyedMutationHolder,
+} from "./keyed-mutation-holder";
+export {
+  type IMutationCallbacks,
+  type IMutationContext,
+  type IMutationHolderOptions,
+  type MutationFn,
+  MutationHolder,
 } from "./mutation-holder";
-export { MutationHolder } from "./mutation-holder";
-export { MutationProvider } from "./MutationProvider";
-export { runMutation } from "./run-mutation";
-export { useMutationContext } from "./use-mutation-context";
-export type {
-  UseMutationOptions,
-  UseMutationResult,
-} from "./use-mutation-holder";
-export { useMutation, useMutationHolder } from "./use-mutation-holder";
+export { useKeyedMutation } from "./use-keyed-mutation";
+export { useMutation } from "./use-mutation";

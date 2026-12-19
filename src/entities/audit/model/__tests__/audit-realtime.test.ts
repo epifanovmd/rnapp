@@ -1,20 +1,23 @@
+import type { IMainApi } from "@shared/api";
+import type { AuditEventDto } from "@shared/api/gen/main/model";
 import { createFakeSocket } from "@shared/lib/socket/testing";
 
 import { AuditRealtime } from "../realtime";
+import { AuditStore } from "../store";
 
 // Декоратор DI из бареля — без нативных модулей RN.
 jest.mock("@shared/lib/socket", () => ({
   ISocketTransport: () => () => undefined,
 }));
 
-const setup = (isSuccess: boolean, status: "connected" | "connecting") => {
+const setup = (isLoaded: boolean, status: "connected" | "connecting") => {
   const socket = createFakeSocket();
 
   Object.assign(socket, { state: { status, error: null } });
 
   const store = {
-    eventsHolder: { isSuccess },
-    load: jest.fn(async () => undefined),
+    eventsHolder: { isIdle: !isLoaded },
+    refresh: jest.fn(async () => undefined),
     prepend: jest.fn(),
   };
   const dispose = new AuditRealtime(socket, store as never).initialize();
@@ -28,7 +31,7 @@ describe("AuditRealtime — переподключение", () => {
 
     socket.reconnect();
 
-    expect(store.load).toHaveBeenCalledTimes(1);
+    expect(store.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("лента не загружена или первое подключение — без запроса", () => {
@@ -38,8 +41,8 @@ describe("AuditRealtime — переподключение", () => {
     idle.socket.reconnect();
     first.socket.reconnect();
 
-    expect(idle.store.load).not.toHaveBeenCalled();
-    expect(first.store.load).not.toHaveBeenCalled();
+    expect(idle.store.refresh).not.toHaveBeenCalled();
+    expect(first.store.refresh).not.toHaveBeenCalled();
   });
 
   it("после dispose ни события, ни переподключение не трогают стор", () => {
@@ -49,7 +52,47 @@ describe("AuditRealtime — переподключение", () => {
     socket.reconnect();
     socket.fire("audit:created", { id: "e1" });
 
-    expect(store.load).not.toHaveBeenCalled();
+    expect(store.refresh).not.toHaveBeenCalled();
     expect(store.prepend).not.toHaveBeenCalled();
+  });
+});
+
+describe("AuditRealtime — фоновое обновление", () => {
+  it("событие и переподключение во время обновления ленты не теряются", async () => {
+    let count = 0;
+    let resolveRefresh: () => void = () => {};
+    const socket = createFakeSocket();
+    const store = new AuditStore({
+      getMyAudit: () => {
+        count++;
+        const response = {
+          data: {
+            items: [{ id: String(count) } as AuditEventDto],
+            nextCursor: null,
+          },
+        };
+
+        return count === 2
+          ? new Promise(resolve => {
+              resolveRefresh = () => resolve(response);
+            })
+          : Promise.resolve(response);
+      },
+    } as unknown as IMainApi);
+    const dispose = new AuditRealtime(socket, store).initialize();
+
+    await store.load();
+    const refreshing = store.refresh();
+
+    socket.fire("audit:created", { id: "event" });
+    socket.reconnect();
+    resolveRefresh();
+    await refreshing;
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    // Переподключение во время обновления — ещё один запрос, событие — в ленте.
+    expect(count).toBe(3);
+    expect(store.events.map(event => event.id)).toEqual(["event", "3"]);
+    dispose();
   });
 });

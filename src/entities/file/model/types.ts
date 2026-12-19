@@ -22,7 +22,8 @@ export interface IUploadManyResult {
  * удаление.
  */
 export interface IFileStore {
-  readonly filesHolder: InfiniteHolder<IFileDto>;
+  /** Аргумент загрузки — `mine`. */
+  readonly filesHolder: InfiniteHolder<IFileDto, boolean>;
   readonly files: IFileDto[];
   /** Список только своих файлов; `false` — все файлы. */
   readonly mine: boolean;

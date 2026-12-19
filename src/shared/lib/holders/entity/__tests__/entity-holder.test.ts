@@ -1,209 +1,278 @@
 import {
   cancelError,
   cancelResponse,
+  controlledQuery,
   deferred,
 } from "../../__tests__/holder-test-utils";
 import { testRuntime } from "../../__tests__/test-runtime";
-import { HolderStatus } from "../../holder.types";
+import { HolderStatus, type IApiResponse } from "../../holder.types";
 import { EntityHolder } from "../entity-holder";
 
-afterEach(() => {
-  testRuntime.restoreAllMocks();
-  testRuntime.useRealTimers();
-});
-
 describe("EntityHolder", () => {
-  it("manages initial data, empty data, setters and reset", async () => {
-    const holder = new EntityHolder<number>({ initialData: 1 });
+  it("starts idle or with initial data", () => {
+    const empty = new EntityHolder<number>();
 
-    expect(holder.isFilled).toBe(true);
-    expect(holder.isReady).toBe(true);
-    holder.reset();
-    expect(holder.isIdle).toBe(true);
-    holder.setData(2);
-    expect(holder.data).toBe(2);
-    expect(holder.isSuccess).toBe(true);
+    expect(empty.isIdle).toBe(true);
+    expect(empty.isReady).toBe(false);
+    expect(empty.args).toBeUndefined();
 
-    await holder.fromApi(async () => ({ data: null }));
-    expect(holder.isEmpty).toBe(true);
+    const filled = new EntityHolder<number>({ initialData: 1 });
+
+    expect(filled.data).toBe(1);
+    expect(filled.isSuccess).toBe(true);
+    expect(filled.isFilled).toBe(true);
+    expect(filled.isReady).toBe(true);
   });
 
-  it("loads, refreshes and handles API and thrown errors", async () => {
-    const fetch = testRuntime.fn(async (args: string) => ({
-      data: args.length,
-    }));
-    const holder = new EntityHolder<number, string>({ onFetch: fetch });
+  it("loads by args and passes an abort signal", async () => {
+    const query = controlledQuery<string>();
+    const holder = new EntityHolder<string, number>({ queryFn: query.fn });
 
-    await expect(holder.load("abc")).resolves.toEqual({ data: 3, error: null });
-    expect(fetch).toHaveBeenCalledWith("abc");
+    const pending = holder.load(7);
 
-    const pending = deferred<{ data: number }>();
-    const refresh = holder.fromApi(() => pending.promise, { refresh: true });
-
-    expect(holder.status).toBe(HolderStatus.Refreshing);
-    pending.resolve({ data: 4 });
-    await refresh;
-
-    const apiError = { message: "api" };
-
-    await expect(
-      holder.fromApi(async () => ({ error: apiError })),
-    ).resolves.toEqual({
-      data: null,
-      error: apiError,
-    });
-    expect(holder.error).toBe(apiError);
-    await expect(
-      holder.fromApi(async () => {
-        throw new Error("boom");
-      }),
-    ).resolves.toEqual({
-      data: null,
-      error: { message: "boom", code: undefined },
-    });
-  });
-
-  it("handles cancellation and cancels a superseded request", async () => {
-    const first = deferred<{ data: number }>();
-    const cancel = testRuntime.fn();
-
-    Object.assign(first.promise, { cancel });
-    const holder = new EntityHolder<number>();
-    const pending = holder.fromApi(() => first.promise);
-    const next = holder.fromApi(async () => ({ data: 2 }));
-
-    expect(cancel).toHaveBeenCalledTimes(1);
-    first.resolve({ data: 1 });
-    await Promise.all([pending, next]);
-    expect(holder.data).toBe(2);
-    await expect(holder.fromApi(async () => cancelResponse)).resolves.toEqual({
-      data: null,
-      error: null,
-    });
-    await expect(
-      holder.fromApi(async () => {
-        throw cancelError;
-      }),
-    ).resolves.toEqual({ data: null, error: null });
-  });
-
-  it("warns when no fetch function is configured", async () => {
-    const warn = testRuntime
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
-    const holder = new EntityHolder<number>();
-
-    await expect(holder.load()).resolves.toEqual({ data: null, error: null });
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it("covers every configured fetch result", async () => {
-    const results = [
-      cancelResponse,
-      { error: { message: "api" } },
-      { data: null },
-    ];
-    const holder = new EntityHolder<number>({
-      onFetch: async () => results.shift()!,
-    });
-
-    await expect(holder.load()).resolves.toEqual({ data: null, error: null });
-    await expect(holder.load()).resolves.toMatchObject({
-      error: { message: "api" },
-    });
-    await expect(holder.load()).resolves.toEqual({ data: null, error: null });
-
-    const thrown = new EntityHolder<number>({
-      onFetch: async () => {
-        throw new Error("boom");
-      },
-    });
-
-    await expect(thrown.load()).resolves.toMatchObject({
-      error: { message: "boom" },
-    });
-    const canceled = new EntityHolder<number>({
-      onFetch: async () => {
-        throw cancelError;
-      },
-    });
-
-    await expect(canceled.load()).resolves.toEqual({ data: null, error: null });
-  });
-
-  it("applies only the latest response when async wrappers lose cancel", async () => {
-    const responses = [1, 2, 3].map(() => deferred<{ data: number }>());
-    const holder = new EntityHolder<number, number>({
-      onFetch: async id => await responses[id - 1].promise,
-    });
-    const calls = [holder.load(1), holder.load(2), holder.load(3)];
-
-    responses[0].resolve({ data: 1 });
-    responses[2].resolve({ data: 3 });
-    await calls[2];
-    responses[1].resolve({ data: 2 });
-
-    await expect(calls[1]).resolves.toEqual({ data: null, error: null });
-    await calls[0];
-    expect(holder.data).toBe(3);
-    expect(holder.isSuccess).toBe(true);
-  });
-
-  it("ignores a stale error and keeps the latest pending request cancellable", async () => {
-    const stale = deferred<{ error: { message: string } }>();
-    const latest = deferred<{ data: number }>();
-    const cancel = testRuntime.fn();
-
-    Object.assign(latest.promise, { cancel });
-    const holder = new EntityHolder<number>();
-    const first = holder.fromApi(async () => await stale.promise);
-
-    holder.fromApi(() => latest.promise).then();
-    stale.resolve({ error: { message: "stale" } });
-    await first;
     expect(holder.isLoading).toBe(true);
-    expect(holder.error).toBeNull();
-    holder.fromApi(async () => ({ data: 5 })).then();
-    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(holder.isBusy).toBe(true);
+    expect(holder.args).toBe(7);
+    expect(query.calls[0].args[0]).toBe(7);
+    expect(query.calls[0].signal.aborted).toBe(false);
+
+    query.calls[0].resolve({ data: "seven" });
+
+    expect(await pending).toEqual({
+      data: "seven",
+      error: null,
+      isCanceled: false,
+    });
+    expect(holder.data).toBe("seven");
+    expect(holder.isSuccess).toBe(true);
   });
 
-  it("restores status after the latest request is canceled", async () => {
-    const holder = new EntityHolder<number>({
-      onFetch: async () => cancelResponse,
+  it("treats an empty response as loaded without data", async () => {
+    const holder = new EntityHolder<string>({
+      queryFn: async () => ({ data: null }),
     });
 
     await holder.load();
-    expect(holder.isIdle).toBe(true);
-    holder.setData(7);
-    await holder.refresh();
-    expect(holder.isSuccess).toBe(true);
-    expect(holder.data).toBe(7);
-    await holder.fromApi(async () => {
-      throw cancelError;
+
+    expect(holder.isEmpty).toBe(true);
+    expect(holder.isFilled).toBe(false);
+  });
+
+  it("keeps data visible while refreshing with the last args", async () => {
+    const query = controlledQuery<string>();
+    const holder = new EntityHolder<string, number>({ queryFn: query.fn });
+
+    const first = holder.load(1);
+
+    query.calls[0].resolve({ data: "one" });
+    await first;
+
+    const refreshing = holder.refresh();
+
+    expect(holder.isRefreshing).toBe(true);
+    expect(holder.isReady).toBe(true);
+    expect(holder.data).toBe("one");
+    expect(query.calls[1].args[0]).toBe(1);
+
+    query.calls[1].resolve({ data: "uno" });
+    await refreshing;
+
+    const next = holder.refresh(2);
+
+    expect(query.calls[2].args[0]).toBe(2);
+    query.calls[2].resolve({ data: "two" });
+    await next;
+    expect(holder.data).toBe("two");
+    expect(holder.args).toBe(2);
+  });
+
+  it("refreshes without previous result as a plain load", () => {
+    const holder = new EntityHolder<string>({
+      queryFn: () => new Promise(() => undefined),
     });
-    expect(holder.isSuccess).toBe(true);
+
+    holder.refresh();
+
+    expect(holder.isLoading).toBe(true);
   });
 
-  it("treats a synchronous throw of the request function as an error", async () => {
-    const holder = new EntityHolder<number>();
+  it("applies only the latest response and aborts the previous one", async () => {
+    const query = controlledQuery<string>();
+    const holder = new EntityHolder<string, number>({ queryFn: query.fn });
 
-    await expect(
-      holder.fromApi(() => {
-        throw new Error("sync");
-      }),
-    ).resolves.toMatchObject({ error: { message: "sync" } });
+    const first = holder.load(1);
+    const second = holder.load(2);
+
+    expect(query.calls[0].signal.aborted).toBe(true);
+
+    query.calls[1].resolve({ data: "two" });
+    query.calls[0].resolve({ data: "one" });
+
+    expect(await first).toEqual({ data: null, error: null, isCanceled: true });
+    expect(await second).toEqual({
+      data: "two",
+      error: null,
+      isCanceled: false,
+    });
+    expect(holder.data).toBe("two");
+  });
+
+  it("calls cancel() of a cancellable promise when superseded", async () => {
+    const cancel = testRuntime.fn();
+    const holder = new EntityHolder<string, number>({
+      queryFn: () =>
+        Object.assign(new Promise<IApiResponse<string>>(() => undefined), {
+          cancel,
+        }),
+    });
+
+    holder.load(1);
+    holder.load(2);
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores response errors and thrown errors", async () => {
+    const holder = new EntityHolder<string, boolean>({
+      queryFn: async shouldThrow => {
+        if (shouldThrow) throw new Error("thrown");
+
+        return { error: { message: "response", status: 500 } };
+      },
+    });
+
+    expect(await holder.load(false)).toEqual({
+      data: null,
+      error: { message: "response", status: 500 },
+      isCanceled: false,
+    });
     expect(holder.isError).toBe(true);
+    expect(holder.isReady).toBe(true);
+
+    await holder.load(true);
+    expect(holder.error?.message).toBe("thrown");
   });
 
-  it("ignores an error thrown by a superseded request", async () => {
-    const stale = deferred<{ data: number }>();
-    const holder = new EntityHolder<number>();
-    const first = holder.fromApi(() => stale.promise);
+  it("reports a missing queryFn as an error", async () => {
+    const holder = new EntityHolder<string>();
 
-    await holder.fromApi(async () => ({ data: 2 }));
-    stale.reject(new Error("stale"));
-    await expect(first).resolves.toEqual({ data: null, error: null });
-    expect(holder.data).toBe(2);
+    const result = await holder.load();
+
+    expect(result.error?.message).toContain("queryFn is not configured");
+  });
+
+  it("restores the previous state on a canceled response", async () => {
+    const holder = new EntityHolder<string, number>({
+      initialData: "cached",
+      queryFn: async id =>
+        id === 1 ? cancelResponse : Promise.reject(cancelError),
+    });
+
+    expect(await holder.refresh(1)).toEqual({
+      data: null,
+      error: null,
+      isCanceled: true,
+    });
+    expect(holder.status).toBe(HolderStatus.Success);
+    expect(holder.data).toBe("cached");
+
+    await holder.refresh(2);
+    expect(holder.status).toBe(HolderStatus.Success);
+  });
+
+  it("cancel() aborts the request and restores the previous state", async () => {
+    const query = controlledQuery<string>();
+    const holder = new EntityHolder<string>({ queryFn: query.fn });
+
+    holder.cancel();
+    expect(holder.isIdle).toBe(true);
+
+    const pending = holder.load();
+
+    holder.cancel();
+
+    expect(query.calls[0].signal.aborted).toBe(true);
+    expect(holder.isIdle).toBe(true);
+
+    query.calls[0].resolve({ data: "late" });
+
+    expect((await pending).isCanceled).toBe(true);
+    expect(holder.data).toBeNull();
+  });
+
+  it("cancel() keeps a previous error", async () => {
+    const holder = new EntityHolder<string, boolean>({
+      queryFn: fail =>
+        fail
+          ? Promise.resolve({ error: { message: "bad" } })
+          : new Promise(() => undefined),
+    });
+
+    await holder.load(true);
+    holder.load(false);
+    holder.cancel();
+
+    expect(holder.isError).toBe(true);
+    expect(holder.error).toEqual({ message: "bad" });
+  });
+
+  it("reset() discards a request in flight", async () => {
+    const request = deferred<IApiResponse<string>>();
+    const holder = new EntityHolder<string>({ queryFn: () => request.promise });
+
+    const pending = holder.load();
+
+    holder.reset();
+    request.resolve({ data: "stale" });
+    await pending;
+
+    expect(holder.data).toBeNull();
+    expect(holder.status).toBe(HolderStatus.Idle);
+    expect(holder.args).toBeUndefined();
+  });
+
+  it("sets and updates data locally", () => {
+    const holder = new EntityHolder<{ count: number }>();
+
+    holder.updateData(data => ({ count: data.count + 1 }));
+    expect(holder.data).toBeNull();
+
+    holder.setData({ count: 1 });
+    holder.updateData(data => ({ count: data.count + 1 }));
+
+    expect(holder.data).toEqual({ count: 2 });
     expect(holder.isSuccess).toBe(true);
+  });
+
+  it("loads with a one-off request", async () => {
+    const holder = new EntityHolder<string>({ initialData: "a" });
+
+    const pending = holder.fromApi(async ({ signal }) => ({
+      data: signal.aborted ? "aborted" : "b",
+    }));
+
+    expect(holder.isLoading).toBe(true);
+    await pending;
+    expect(holder.data).toBe("b");
+
+    const refresh = holder.fromApi(async () => ({ data: "c" }), {
+      refresh: true,
+    });
+
+    expect(holder.isRefreshing).toBe(true);
+    await refresh;
+    expect(holder.data).toBe("c");
+  });
+
+  it("binds methods for destructuring", async () => {
+    const holder = new EntityHolder<string>({
+      queryFn: async () => ({ data: "bound" }),
+    });
+    const { load, setData } = holder;
+
+    await load();
+    expect(holder.data).toBe("bound");
+    setData("set");
+    expect(holder.data).toBe("set");
   });
 });

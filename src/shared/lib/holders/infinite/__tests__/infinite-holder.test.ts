@@ -1,255 +1,223 @@
 import {
-  cancelError,
   cancelResponse,
-  deferred,
+  controlledQuery,
+  flush,
   item,
-  type TestItem as Item,
+  keyOf,
+  type TestItem,
 } from "../../__tests__/holder-test-utils";
-import { testRuntime } from "../../__tests__/test-runtime";
-import { MutationStatus } from "../../holder.types";
+import { type IOffsetPage, RequestStatus } from "../../holder.types";
 import { InfiniteHolder } from "../infinite-holder";
 
-afterEach(() => {
-  testRuntime.restoreAllMocks();
-  testRuntime.useRealTimers();
-});
+const range = (from: number, count: number) =>
+  Array.from({ length: count }, (_, index) => item(from + index));
 
 describe("InfiniteHolder", () => {
-  it("loads, refreshes and appends pages", async () => {
-    const fetch = testRuntime.fn(
-      async ({ offset, limit }: { offset: number; limit: number }) => ({
-        data: { data: [item(offset), item(offset + 1)].slice(0, limit) },
-      }),
-    );
-    const holder = new InfiniteHolder<Item, string>({
-      onFetch: fetch,
+  it("loads pages until the total is reached", async () => {
+    const holder = new InfiniteHolder<TestItem>({
       pageSize: 2,
-      keyExtractor: value => value.id,
+      queryFn: async ({ offset, limit }) => ({
+        data: {
+          items: range(offset + 1, Math.min(limit, 3 - offset)),
+          total: 3,
+        },
+      }),
     });
 
-    await holder.load("query");
+    expect(holder.hasMore).toBe(false);
+    await holder.load();
     expect(holder.hasMore).toBe(true);
-    await holder.loadMore();
-    expect(holder.items.map(value => value.id)).toEqual([0, 1, 2, 3]);
-    expect(holder.loadMoreStatus).toBe(MutationStatus.Success);
-    await holder.refresh("next");
-    holder.prependItem(item(8));
-    holder.appendItem(item(9));
-    holder.removeItem(8);
-    holder.reset();
-    expect(holder.isIdle).toBe(true);
+    expect(holder.args).toBeUndefined();
+
+    const more = await holder.loadMore();
+
+    expect(more.data).toEqual([item(3)]);
+    expect(holder.items.map(keyOf)).toEqual([1, 2, 3]);
+    expect(holder.hasMore).toBe(false);
+    expect(holder.loadMoreStatus).toBe(RequestStatus.Success);
+    expect((await holder.loadMore()).isCanceled).toBe(true);
   });
 
-  it("guards loadMore and supports fromApi modes", async () => {
-    const holder = new InfiniteHolder<Item>({ pageSize: 2 });
-
-    await expect(holder.loadMore()).resolves.toMatchObject({ data: [] });
-    const extract = (
-      value: { rows: Item[] },
-      offset: number,
-      limit: number,
-    ) => ({
-      items: value.rows.slice(offset, offset + limit),
-      hasMore: true,
+  it("detects the end by a short page without total", async () => {
+    const holder = new InfiniteHolder<TestItem>({
+      pageSize: 2,
+      queryFn: async ({ offset }) => ({
+        data: { items: offset === 0 ? range(1, 2) : range(3, 1) },
+      }),
     });
 
-    await holder.fromApi(
-      async () => ({ data: { rows: [item(1), item(2)] } }),
-      extract,
-    );
-    await holder.fromApi(
-      async () => ({ data: { rows: [item(3), item(4), item(5), item(6)] } }),
-      extract,
-      { append: true },
-    );
-    expect(holder.items.map(value => value.id)).toEqual([1, 2, 5, 6]);
-    await holder.fromApi(async () => ({ data: null }), extract, {
-      append: true,
-    });
+    await holder.load();
+    expect(holder.hasMore).toBe(true);
+    await holder.loadMore();
     expect(holder.hasMore).toBe(false);
-    await holder.fromApi(async () => ({ data: null }), extract, {
-      refresh: true,
+  });
+
+  it("does not duplicate items and advances by server items", async () => {
+    const query = controlledQuery<IOffsetPage<TestItem>>();
+    const holder = new InfiniteHolder<TestItem>({
+      queryFn: query.fn,
+      keyExtractor: keyOf,
+      pageSize: 2,
     });
+
+    holder.load();
+    query.calls[0].resolve({ data: { items: range(1, 2) } });
+    await flush();
+
+    holder.loadMore();
+    expect(query.calls[1].args[0]).toEqual(
+      expect.objectContaining({ offset: 2 }),
+    );
+    query.calls[1].resolve({ data: { items: [item(2), item(3)] } });
+    await flush();
+
+    expect(holder.items.map(keyOf)).toEqual([1, 2, 3]);
+
+    holder.loadMore();
+    expect(query.calls[2].args[0]).toEqual(
+      expect.objectContaining({ offset: 4 }),
+    );
+  });
+
+  it("shifts the offset on local inserts and removals", async () => {
+    const query = controlledQuery<IOffsetPage<TestItem>>();
+    const holder = new InfiniteHolder<TestItem>({
+      queryFn: query.fn,
+      keyExtractor: keyOf,
+      pageSize: 2,
+    });
+
+    holder.load();
+    query.calls[0].resolve({ data: { items: range(1, 2), total: 10 } });
+    await flush();
+
+    holder.prependItem(item(0));
+    holder.removeItem(1);
+    holder.removeItem(2);
+    holder.appendItem(item(5));
+
+    holder.loadMore();
+    expect(query.calls[1].args[0]).toEqual(
+      expect.objectContaining({ offset: 2 }),
+    );
+  });
+
+  it("keeps the offset at zero and the total unknown on removals", async () => {
+    const holder = new InfiniteHolder<TestItem>({ keyExtractor: keyOf });
+
+    holder.appendItem(item(1));
+    holder.removeItem(1);
+    holder.removeItem(value => value.id === 1);
+
     expect(holder.items).toEqual([]);
   });
 
-  it("handles API errors, thrown errors and cancellation for initial and append requests", async () => {
-    const holder = new InfiniteHolder<Item>();
-    const extract = () => ({ items: [] as Item[], hasMore: false });
-    const error = { message: "api" };
-
-    await expect(
-      holder.fromApi(async () => ({ error }), extract),
-    ).resolves.toMatchObject({ error });
-    holder.setItems([item(1)], true);
-    await expect(
-      holder.fromApi(async () => ({ error }), extract, { append: true }),
-    ).resolves.toMatchObject({ error });
-    expect(holder.isLoadMoreError).toBe(true);
-    await expect(
-      holder.fromApi(async () => {
-        throw new Error("boom");
-      }, extract),
-    ).resolves.toMatchObject({ error: { message: "boom" } });
-    holder.setItems([item(1)], true);
-    await expect(
-      holder.fromApi(
-        async () => {
-          throw new Error("append");
-        },
-        extract,
-        { append: true },
-      ),
-    ).resolves.toMatchObject({ error: { message: "append" } });
-    await expect(
-      holder.fromApi(async () => cancelResponse, extract),
-    ).resolves.toMatchObject({ error: null });
-    await expect(
-      holder.fromApi(async () => {
-        throw cancelError;
-      }, extract),
-    ).resolves.toMatchObject({ error: null });
-  });
-
-  it("handles configured fetch failures and warns without one", async () => {
-    const responses = [
-      { error: { message: "api" } },
-      Promise.reject(new Error("boom")),
-    ];
-    const holder = new InfiniteHolder<Item>({
-      onFetch: async () => await responses.shift()!,
-    });
-
-    await expect(holder.load()).resolves.toMatchObject({
-      error: { message: "api" },
-    });
-    await expect(holder.refresh()).resolves.toMatchObject({
-      error: { message: "boom" },
-    });
-    const warn = testRuntime
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
-
-    await new InfiniteHolder<Item>().load();
-    expect(warn).toHaveBeenCalled();
-  });
-
-  it("covers configured infinite cancellation, empty and append failures", async () => {
-    const responses = [
-      cancelResponse,
-      { data: null },
-      { error: { message: "append" } },
-    ];
-    const holder = new InfiniteHolder<Item>({
-      onFetch: async () => responses.shift()!,
-    });
-
-    await expect(holder.load()).resolves.toMatchObject({ error: null });
-    await expect(holder.load()).resolves.toMatchObject({ data: [] });
-    holder.setItems([item(1)], true);
-    await expect(holder.loadMore()).resolves.toMatchObject({
-      error: { message: "append" },
-    });
-
-    const canceled = new InfiniteHolder<Item>({
-      onFetch: async () => {
-        throw cancelError;
-      },
-    });
-
-    await expect(canceled.load()).resolves.toMatchObject({ error: null });
-    const appendThrown = new InfiniteHolder<Item>({
-      onFetch: async () => {
-        throw new Error("append");
-      },
-    });
-
-    appendThrown.setItems([item(1)], true);
-    await expect(appendThrown.loadMore()).resolves.toMatchObject({
-      error: { message: "append" },
-    });
-
-    const emptyAppend = new InfiniteHolder<Item>({
-      onFetch: async () => ({ data: null }),
-    });
-
-    emptyAppend.setItems([item(1)], true);
-    await emptyAppend.loadMore();
-    expect(emptyAppend.hasMore).toBe(false);
-
-    const missingItems = new InfiniteHolder<Item>({
-      onFetch: async () => ({ data: { data: undefined as unknown as Item[] } }),
-    });
-
-    await missingItems.load();
-    expect(missingItems.items).toEqual([]);
-  });
-
-  it("applies only the latest page and restores statuses after cancel", async () => {
-    const responses = [1, 2].map(() => deferred<{ data: { data: Item[] } }>());
-    const holder = new InfiniteHolder<Item, number>({
-      onFetch: async (_page, id) => await responses[id - 1].promise,
+  it("keeps loaded items on a load-more error", async () => {
+    const holder = new InfiniteHolder<TestItem>({
       pageSize: 1,
+      queryFn: async ({ offset }) =>
+        offset === 0
+          ? { data: { items: [item(1)] } }
+          : { error: { message: "more failed" } },
     });
-    const first = holder.load(1);
-    const second = holder.load(2);
-
-    responses[1].resolve({ data: { data: [item(2)] } });
-    await second;
-    responses[0].resolve({ data: { data: [item(1)] } });
-    await expect(first).resolves.toMatchObject({ data: null, error: null });
-    expect(holder.items).toEqual([item(2)]);
-
-    const extract = () => ({ items: [] as Item[], hasMore: false });
-
-    await holder.fromApi(async () => cancelResponse, extract, { append: true });
-    expect(holder.loadMoreStatus).toBe(MutationStatus.Idle);
-    await holder.fromApi(async () => cancelResponse, extract, {
-      refresh: true,
-    });
-    expect(holder.isSuccess).toBe(true);
-    holder.reset();
-    await holder.fromApi(async () => cancelResponse, extract);
-    expect(holder.isIdle).toBe(true);
-  });
-
-  it("does not leave loadMore pending when a reload supersedes it", async () => {
-    const more = deferred<{ data: { data: Item[] } }>();
-    const responses: Array<
-      Promise<{ data?: { data: Item[] }; error?: { message: string } }>
-    > = [more.promise, Promise.resolve({ error: { message: "reload" } })];
-    const holder = new InfiniteHolder<Item>({
-      onFetch: async () => await responses.shift()!,
-    });
-
-    holder.setItems([item(1)], true);
-    const loadMore = holder.loadMore();
 
     await holder.load();
-    expect(holder.isError).toBe(true);
-    expect(holder.isLoadingMore).toBe(false);
-    more.resolve({ data: { data: [item(2)] } });
-    await loadMore;
+    await holder.loadMore();
+
+    expect(holder.items).toEqual([item(1)]);
+    expect(holder.isSuccess).toBe(true);
+    expect(holder.isLoadMoreError).toBe(true);
+    expect(holder.loadMoreError).toEqual({ message: "more failed" });
+  });
+
+  it("cancels load-more on a canceled response and on a new load", async () => {
+    const query = controlledQuery<IOffsetPage<TestItem>>();
+    const holder = new InfiniteHolder<TestItem>({
+      queryFn: query.fn,
+      pageSize: 1,
+    });
+
+    holder.load();
+    query.calls[0].resolve({ data: { items: [item(1)] } });
+    await flush();
+
+    const more = holder.loadMore();
+
+    expect(holder.isLoadingMore).toBe(true);
+    query.calls[1].resolve(cancelResponse);
+    expect((await more).isCanceled).toBe(true);
+    expect(holder.loadMoreStatus).toBe(RequestStatus.Idle);
+
+    holder.loadMore();
+    expect((await holder.loadMore()).isCanceled).toBe(true);
+
+    const reload = holder.refresh();
+
+    expect(holder.isRefreshing).toBe(true);
+    expect(holder.loadMoreStatus).toBe(RequestStatus.Idle);
+    expect(query.calls[2].signal.aborted).toBe(true);
+    expect(query.calls[3].args[0]).toEqual(
+      expect.objectContaining({ offset: 0 }),
+    );
+
+    query.calls[3].resolve({ data: null });
+    await reload;
+    expect(holder.items).toEqual([]);
+    expect(holder.hasMore).toBe(false);
+  });
+
+  it("keeps the offset when the first page is canceled", async () => {
+    const query = controlledQuery<IOffsetPage<TestItem>>();
+    const holder = new InfiniteHolder<TestItem>({
+      queryFn: query.fn,
+      pageSize: 1,
+    });
+
+    holder.load();
+    query.calls[0].resolve({ data: { items: [item(1)] } });
+    await flush();
+
+    holder.load();
+    holder.cancel();
+
+    holder.loadMore();
+    expect(query.calls[2].args[0]).toEqual(
+      expect.objectContaining({ offset: 1 }),
+    );
+  });
+
+  it("refreshes with new args and resets", async () => {
+    const query = controlledQuery<IOffsetPage<TestItem>>();
+    const holder = new InfiniteHolder<TestItem, string>({ queryFn: query.fn });
+
+    holder.refresh("x");
+    expect(holder.isLoading).toBe(true);
+    expect(query.calls[0].args[1]).toBe("x");
+
+    holder.reset();
+    expect(holder.isIdle).toBe(true);
+    expect(holder.args).toBeUndefined();
+    expect(query.calls[0].signal.aborted).toBe(true);
+  });
+
+  it("treats an empty next page as the end", async () => {
+    const holder = new InfiniteHolder<TestItem>({
+      pageSize: 1,
+      queryFn: async ({ offset }) => ({
+        data: offset === 0 ? { items: [item(1)] } : null,
+      }),
+    });
+
+    await holder.load();
+    await holder.loadMore();
+
+    expect(holder.hasMore).toBe(false);
     expect(holder.items).toEqual([item(1)]);
   });
 
-  it("shifts the offset by the number of removed items", async () => {
-    const fetch = testRuntime.fn(async () => ({
-      data: { data: [] as Item[] },
-    }));
-    const holder = new InfiniteHolder<Item>({
-      onFetch: fetch,
-      keyExtractor: value => value.id,
-    });
+  it("reports a missing queryFn as an error", async () => {
+    const holder = new InfiniteHolder<TestItem>();
 
-    holder.setItems([item(1), item(2), item(3)], true);
-    holder.removeItem(value => value.id > 1);
-    await holder.loadMore();
-    expect(fetch).toHaveBeenLastCalledWith({ offset: 1, limit: 20 }, null);
-
-    holder.setItems([item(1), item(2)], true);
-    holder.removeItem(42);
-    await holder.loadMore();
-    expect(fetch).toHaveBeenLastCalledWith({ offset: 2, limit: 20 }, null);
+    expect((await holder.load()).error?.message).toContain("queryFn");
   });
 });

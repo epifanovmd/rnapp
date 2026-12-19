@@ -1,32 +1,37 @@
+import { CollectionHolder } from "../../collection/collection-holder";
 import { EntityHolder } from "../../entity/entity-holder";
+import { MutationHolder } from "../../mutation/mutation-holder";
 import { CombinedHolder } from "../combined-holder";
 
 describe("CombinedHolder", () => {
-  it("combines loading, refresh, success and error states", () => {
-    const first = new EntityHolder<number>();
-    const second = new EntityHolder<number>({ initialData: 2 });
-    const combined = new CombinedHolder([first, second]);
+  it("aggregates statuses and errors", async () => {
+    const entity = new EntityHolder<number>({ initialData: 1 });
+    const list = new CollectionHolder<number>({
+      queryFn: async () => ({ error: { message: "list failed" } }),
+    });
+    const mutation = new MutationHolder();
+    const combined = new CombinedHolder([entity, list, mutation]);
 
-    first.setLoading();
-    expect(combined.isLoading).toBe(true);
-    expect(combined.isBusy).toBe(true);
-    first.setRefreshing();
-    expect(combined.isRefreshing).toBe(true);
-    first.setError("failed");
-    expect(combined.isError).toBe(true);
-    expect(combined.errors).toEqual([{ message: "failed" }]);
-    expect(combined.firstError).toEqual({ message: "failed" });
-    first.setData(1);
-    expect(combined.isSuccess).toBe(true);
+    expect(combined.isSuccess).toBe(false);
     expect(combined.firstError).toBeNull();
-  });
 
-  it("uses optional holder state fallbacks", () => {
-    const holder = new CombinedHolder([
-      { isLoading: false, isError: false, isSuccess: true, error: null },
+    entity.refresh();
+    expect(combined.isRefreshing).toBe(true);
+    expect(combined.isBusy).toBe(true);
+    expect(combined.isLoading).toBe(false);
+    entity.cancel();
+
+    await list.load();
+    expect(combined.isError).toBe(true);
+    expect(combined.errors).toEqual([{ message: "list failed" }]);
+    expect(combined.firstError).toEqual({ message: "list failed" });
+
+    const plain = new CombinedHolder([
+      { isLoading: true, isError: false, isSuccess: true, error: null },
     ]);
 
-    expect(holder.isRefreshing).toBe(false);
-    expect(holder.isBusy).toBe(false);
+    expect(plain.isBusy).toBe(true);
+    expect(plain.isRefreshing).toBe(false);
+    expect(plain.isSuccess).toBe(true);
   });
 });

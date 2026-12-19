@@ -1,29 +1,32 @@
-import {
-  action,
-  computed,
-  makeObservable,
-  observable,
-  runInAction,
-} from "mobx";
+import { isEqual } from "lodash";
+import { action, computed, makeObservable, observable } from "mobx";
 
 import { BaseHolder } from "../base/base-holder";
 import {
-  EntityFetchFn,
   HolderStatus,
-  IApiResponse,
-  IHolderError,
+  type IApiResponse,
+  type IHolderError,
+  type IHolderResult,
+  type IRequestContext,
+  type QueryFn,
 } from "../holder.types";
 
-export interface IEntityHolderOptions<TData, TArgs = void> {
-  onFetch?: EntityFetchFn<TData, TArgs>;
+export interface IEntityHolderOptions<
+  TData,
+  TArgs = void,
+  TError extends IHolderError = IHolderError,
+> {
+  queryFn?: QueryFn<TData, TArgs, TError>;
+  /** Данные до первой загрузки; статус сразу `Success`. */
   initialData?: TData;
 }
 
-export interface IEntityHolderResult<TData, TError extends IHolderError> {
-  data: TData | null;
-  error: TError | null;
+export interface IFetchOptions {
+  /** Фоновая загрузка: статус `Refreshing`, данные видны. */
+  refresh?: boolean;
 }
 
+/** Одна сущность: `data` и загрузка по аргументам. */
 export class EntityHolder<
   TData,
   TArgs = void,
@@ -31,30 +34,37 @@ export class EntityHolder<
 > extends BaseHolder<TError> {
   data: TData | null = null;
 
-  private readonly _onFetch?: EntityFetchFn<TData, TArgs>;
+  private readonly _queryFn?: QueryFn<TData, TArgs, TError>;
+  private _args: TArgs | undefined = undefined;
+  /** Аргументы показанных данных: к ним возвращает отмена; `null` — ещё не грузили. */
+  private _settledParams: { args: TArgs | undefined } | null = null;
 
-  constructor(options?: IEntityHolderOptions<TData, TArgs>) {
+  constructor(options?: IEntityHolderOptions<TData, TArgs, TError>) {
     super();
+    this._queryFn = options?.queryFn;
 
-    makeObservable(this, {
+    makeObservable<this, "_args">(this, {
       data: observable.ref,
+      _args: observable.ref,
 
       isEmpty: computed,
       isFilled: computed,
-      isReady: computed,
 
-      setData: action,
-      reset: action,
+      load: action.bound,
+      refresh: action.bound,
+      fromApi: action.bound,
+      setData: action.bound,
+      updateData: action.bound,
+      reset: action.bound,
     });
-
-    this._onFetch = options?.onFetch;
 
     if (options?.initialData !== undefined) {
       this.data = options.initialData;
-      this.status = HolderStatus.Success;
+      this._commit(HolderStatus.Success);
     }
   }
 
+  /** Загружено, и сущности нет. */
   get isEmpty() {
     return this.isSuccess && this.data === null;
   }
@@ -63,96 +73,114 @@ export class EntityHolder<
     return this.data !== null;
   }
 
-  get isReady() {
-    return this.isSuccess || this.isError;
+  /** Аргументы последней загрузки. */
+  get args(): TArgs | undefined {
+    return this._args;
   }
 
-  setData(data: TData) {
-    this.data = data;
-    this.status = HolderStatus.Success;
-    this.error = null;
+  load(args: TArgs): Promise<IHolderResult<TData, TError>> {
+    return this._loadWith(args, false);
   }
 
-  reset() {
-    this.data = null;
-    this.status = HolderStatus.Idle;
-    this.error = null;
-  }
-
-  async fromApi<TApiError extends IHolderError = TError>(
-    fn: () => Promise<IApiResponse<TData, TApiError>>,
-    options?: { refresh?: boolean },
-  ): Promise<IEntityHolderResult<TData, TApiError>> {
-    return this._fetch(fn, options?.refresh ?? false);
-  }
-
-  async load(
-    ..._args: TArgs extends void ? [] : [args: TArgs]
-  ): Promise<IEntityHolderResult<TData, TError>> {
-    const args = _args[0] as TArgs;
-
-    return this._runFetch(args, false);
-  }
-
-  async refresh(
-    ..._args: TArgs extends void ? [] : [args: TArgs]
-  ): Promise<IEntityHolderResult<TData, TError>> {
-    const args = _args[0] as TArgs;
-
-    return this._runFetch(args, true);
-  }
-
-  private async _runFetch(
-    args: TArgs,
-    isRefresh: boolean,
-  ): Promise<IEntityHolderResult<TData, TError>> {
-    if (!this._onFetch) {
-      console.warn(
-        "[EntityHolder] load/refresh called but no onFetch was provided in options.",
-      );
-
-      return { data: null, error: null };
-    }
-
-    const onFetch = this._onFetch;
-
-    return this._fetch(
-      () => onFetch(args) as Promise<IApiResponse<TData, TError>>,
-      isRefresh,
+  /** Фоновая перезагрузка; без аргумента — с аргументами последней загрузки. */
+  refresh(args?: TArgs): Promise<IHolderResult<TData, TError>> {
+    return this._loadWith(
+      args === undefined ? (this._args as TArgs) : args,
+      true,
     );
   }
 
-  private _fetch<TApiError extends IHolderError>(
-    fn: () => Promise<IApiResponse<TData, TApiError>>,
+  /** Загрузка разовым запросом вместо `queryFn`. */
+  fromApi(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TData, TError>>,
+    options?: IFetchOptions,
+  ): Promise<IHolderResult<TData, TError>> {
+    return this._fetch(fn, options?.refresh ?? false, this._shownArgs());
+  }
+
+  /** Данные для текущих аргументов: ошибка запроса с ними данные не стирает. */
+  setData(data: TData) {
+    this.data = data;
+    this._settledParams = { args: this._args };
+    this._commit(HolderStatus.Success);
+  }
+
+  /**
+   * Точечное изменение показанных данных (событие из сокета): статус и привязка
+   * к аргументам не меняются; без данных — ничего.
+   */
+  updateData(updater: (data: TData) => TData) {
+    if (this.data !== null) this.data = updater(this.data);
+  }
+
+  /** Сброс в исходное состояние; идущий запрос отменяется. */
+  reset() {
+    this._abortActive();
+    this.data = null;
+    this._args = undefined;
+    this._settledParams = null;
+    this._commit(HolderStatus.Idle);
+  }
+
+  /** Загрузка с явными аргументами: `undefined` — значение, а не «прежние». */
+  protected _loadWith(
+    args: TArgs,
     isRefresh: boolean,
-  ): Promise<IEntityHolderResult<TData, TApiError>> {
-    return this._request<
-      TData,
-      TApiError,
-      IEntityHolderResult<TData, TApiError>
-    >(fn, {
-      onStart: () => (isRefresh ? this.setRefreshing() : this.setLoading()),
-      onSuccess: data => {
-        if (data != null) {
-          this.setData(data);
+  ): Promise<IHolderResult<TData, TError>> {
+    return this._fetch(context => this._query(args, context), isRefresh, args);
+  }
 
-          return { data, error: null };
-        }
+  /**
+   * Аргументы показанных данных: разовый запрос вытесняет незавершённую загрузку
+   * и относится к тому, что на экране.
+   */
+  private _shownArgs(): TArgs | undefined {
+    return this._settledParams ? this._settledParams.args : this._args;
+  }
 
-        runInAction(() => {
-          this.data = null;
-          this.status = HolderStatus.Success;
-        });
+  private _query(args: TArgs, context: IRequestContext) {
+    if (!this._queryFn) {
+      throw new Error("[EntityHolder] queryFn is not configured.");
+    }
 
-        return { data: null, error: null };
+    return this._queryFn(args, context);
+  }
+
+  private _fetch(
+    fn: (context: IRequestContext) => Promise<IApiResponse<TData, TError>>,
+    isRefresh: boolean,
+    args: TArgs | undefined,
+  ): Promise<IHolderResult<TData, TError>> {
+    return this._request<TData, TData>(signal => fn({ signal }), {
+      onStart: () => {
+        // Аргументы публикуются, когда запрос уже владеет состоянием: реакция
+        // на них (например, остановка) отменяет его до отправки.
+        this._args = args;
+        this.status =
+          isRefresh && this._hasSettled
+            ? HolderStatus.Refreshing
+            : HolderStatus.Loading;
+        this.error = null;
+      },
+      onSettle: () => {
+        this._settledParams = { args };
+      },
+      onCancel: () => {
+        this._restoreSettled();
+        this._args = this._settledParams?.args;
       },
       onError: error => {
-        this.setError(error as unknown as TError);
-
-        return { data: null, error };
+        // Данные других аргументов не показываются под новыми.
+        if (this._settledParams && !isEqual(this._settledParams.args, args))
+          this.data = null;
+        this._commit(HolderStatus.Error, error);
       },
-      onCancel: () => this._restoreStatus(this.data !== null),
-      skipped: () => ({ data: null, error: null }),
+      onSuccess: data => {
+        this.data = data;
+        this._commit(HolderStatus.Success);
+
+        return data;
+      },
     });
   }
 }

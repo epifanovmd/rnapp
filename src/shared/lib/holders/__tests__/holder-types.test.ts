@@ -1,23 +1,40 @@
-import {
-  isCancelError,
-  isCancelResponse,
-  toHolderError,
-} from "../holder.types";
-import { cancelError, cancelResponse } from "./holder-test-utils";
+import { isCancelError, toHolderError } from "../holder.types";
 
 describe("holder types", () => {
-  it("normalizes errors and recognizes cancellations", () => {
-    const coded = Object.assign(new Error("failed"), { code: "E_FAIL" });
+  it("detects cancel errors", () => {
+    expect(isCancelError({ isCanceled: true })).toBe(true);
+    expect(isCancelError({ isCanceled: false })).toBe(false);
+    expect(isCancelError(null)).toBe(false);
+    expect(isCancelError("canceled")).toBe(false);
+  });
 
-    expect(toHolderError(coded)).toEqual({ message: "failed", code: "E_FAIL" });
-    expect(toHolderError("failed")).toEqual({ message: "failed" });
+  it("converts thrown values to holder errors", () => {
+    expect(toHolderError("boom")).toEqual({ message: "boom" });
+    expect(toHolderError(new Error("fail"))).toEqual({
+      message: "fail",
+      status: undefined,
+      code: undefined,
+    });
+    expect(
+      toHolderError({ message: "api", status: 404, code: "NOT_FOUND" }),
+    ).toEqual({ message: "api", status: 404, code: "NOT_FOUND" });
+    expect(toHolderError({ message: "api", status: "x", code: 7 })).toEqual({
+      message: "api",
+      status: undefined,
+      code: 7,
+    });
+    expect(toHolderError({ message: "api", code: {} })).toEqual({
+      message: "api",
+      status: undefined,
+      code: undefined,
+    });
     expect(toHolderError({ reason: 1 })).toEqual({
       message: "Unknown error",
       details: { reason: 1 },
     });
-    expect(isCancelResponse(cancelResponse)).toBe(true);
-    expect(isCancelResponse(null)).toBe(false);
-    expect(isCancelError(cancelError)).toBe(true);
-    expect(isCancelError(new Error("failed"))).toBe(false);
+    expect(toHolderError(42)).toEqual({
+      message: "Unknown error",
+      details: 42,
+    });
   });
 });

@@ -1,108 +1,149 @@
-import { deferred } from "../../__tests__/holder-test-utils";
+import { flush } from "../../__tests__/holder-test-utils";
 import { testRuntime } from "../../__tests__/test-runtime";
+import { type IActivitySource } from "../../holder.types";
 import { PollingHolder } from "../polling-holder";
 
-afterEach(() => {
-  testRuntime.restoreAllMocks();
-  testRuntime.useRealTimers();
-});
+const activity = () => {
+  const listeners = new Set<(isActive: boolean) => void>();
+  const source = {
+    isActive: true,
+    onChange: (callback: (isActive: boolean) => void) => {
+      listeners.add(callback);
+
+      return () => listeners.delete(callback);
+    },
+    set: (isActive: boolean) => {
+      source.isActive = isActive;
+      listeners.forEach(listener => listener(isActive));
+    },
+    get listeners() {
+      return listeners.size;
+    },
+  };
+
+  return source satisfies IActivitySource;
+};
+
+const tick = async (ms: number) => {
+  testRuntime.advanceTimersByTime(ms);
+  await flush();
+};
 
 describe("PollingHolder", () => {
-  it("loads immediately, refreshes on an interval and stops cleanly", async () => {
+  beforeEach(() => {
     testRuntime.useFakeTimers();
-    const fetch = testRuntime.fn(async () => ({ data: 1 }));
-    const holder = new PollingHolder<number>({ onFetch: fetch, interval: 10 });
-
-    holder.startPolling();
-    await Promise.resolve();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await testRuntime.advanceTimersByTimeAsync(10);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    holder.stopPolling();
-    await testRuntime.advanceTimersByTimeAsync(20);
-    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("restarts, uses arguments and reset stops polling", async () => {
-    testRuntime.useFakeTimers();
-    const fetch = testRuntime.fn(async (value: string) => ({ data: value }));
-    const holder = new PollingHolder<string, string>({
-      onFetch: fetch,
-      initialData: "initial",
+  afterEach(() => {
+    testRuntime.useRealTimers();
+  });
+
+  it("loads immediately and refreshes by interval", async () => {
+    const queryFn = testRuntime.fn(async (id: number) => ({ data: id * 10 }));
+    const holder = new PollingHolder<number, number>({
+      queryFn,
+      interval: 100,
     });
 
-    holder.startPolling({ args: "one", interval: 5 });
-    holder.startPolling({ args: "two", interval: 5 });
-    await testRuntime.advanceTimersByTimeAsync(5);
-    expect(fetch).toHaveBeenCalledWith("two");
+    expect(holder.interval).toBe(100);
+    holder.start(1);
+    expect(holder.isPolling).toBe(true);
+    expect(holder.isLoading).toBe(true);
+    await flush();
+    expect(holder.data).toBe(10);
+
+    await tick(100);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+
+    holder.stop();
+    await tick(500);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    expect(holder.isPolling).toBe(false);
+  });
+
+  it("restarts with new args immediately and keeps the schedule for the same args", async () => {
+    const queryFn = testRuntime.fn(async (id: number) => ({ data: id }));
+    const holder = new PollingHolder<number, number>({
+      queryFn,
+      interval: 100,
+    });
+
+    holder.start(1);
+    await flush();
+    await tick(40);
+
+    holder.start(1);
+    await flush();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    await tick(60);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+
+    holder.start(2);
+    await flush();
+    expect(queryFn).toHaveBeenLastCalledWith(2, expect.anything());
+    expect(holder.data).toBe(2);
+  });
+
+  it("keeps polling after errors and stops on reset", async () => {
+    const queryFn = testRuntime.fn(async () => ({ error: { message: "x" } }));
+    const holder = new PollingHolder<number>({ queryFn, interval: 50 });
+
+    holder.start();
+    await flush();
+    expect(holder.isError).toBe(true);
+
+    await tick(50);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+
     holder.reset();
     expect(holder.isPolling).toBe(false);
+    expect(holder.isIdle).toBe(true);
+    await tick(200);
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
-  it("does not schedule after polling is stopped during the initial load", async () => {
-    testRuntime.useFakeTimers();
-    const pending = deferred<{ data: number }>();
+  it("pauses while the app is inactive and catches up on return", async () => {
+    const source = activity();
+    const queryFn = testRuntime.fn(async () => ({ data: 1 }));
     const holder = new PollingHolder<number>({
-      onFetch: () => pending.promise,
-      interval: 5,
+      queryFn,
+      interval: 100,
+      activity: source,
     });
 
-    holder.startPolling();
-    holder.stopPolling();
-    pending.resolve({ data: 1 });
-    await Promise.resolve();
-    await testRuntime.advanceTimersByTimeAsync(10);
-    expect(holder.isPolling).toBe(false);
+    holder.start();
+    await flush();
+    expect(source.listeners).toBe(1);
+
+    source.set(false);
+    await tick(300);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+
+    source.set(true);
+    await tick(0);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+
+    source.set(false);
+    await tick(100);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+
+    holder.stop();
+    expect(source.listeners).toBe(0);
   });
 
-  it("ignores an already captured timer after polling stops", async () => {
-    let callback: (() => Promise<void>) | undefined;
-    const timeout = testRuntime
-      .spyOn(globalThis, "setTimeout")
-      .mockImplementation(((fn: () => Promise<void>) => {
-        callback = fn;
+  it("does not schedule after a stop during the first load", async () => {
+    const queryFn = testRuntime.fn(async () => ({ data: 1 }));
+    const holder = new PollingHolder<number>({ queryFn, interval: 50 });
 
-        return 1;
-      }) as typeof setTimeout);
+    holder.start();
+    holder.stop();
+    await flush();
+    await tick(200);
 
-    testRuntime
-      .spyOn(globalThis, "clearTimeout")
-      .mockImplementation(() => undefined);
-    const holder = new PollingHolder<number>({ initialData: 1 });
-
-    holder.startPolling();
-    holder.stopPolling();
-    await callback?.();
-    expect(timeout).toHaveBeenCalled();
+    expect(queryFn).toHaveBeenCalledTimes(1);
   });
 
-  it("does not reschedule after polling stops during a refresh", async () => {
-    let callback: (() => Promise<void>) | undefined;
-
-    testRuntime.spyOn(globalThis, "setTimeout").mockImplementation(((
-      fn: () => Promise<void>,
-    ) => {
-      callback = fn;
-
-      return 1;
-    }) as typeof setTimeout);
-    testRuntime
-      .spyOn(globalThis, "clearTimeout")
-      .mockImplementation(() => undefined);
-    const pending = deferred<{ data: number }>();
-    const holder = new PollingHolder<number>({
-      initialData: 1,
-      interval: 5,
-      onFetch: () => pending.promise,
-    });
-
-    holder.startPolling();
-    const running = callback!();
-
-    await Promise.resolve();
-    holder.stopPolling();
-    pending.resolve({ data: 2 });
-    await running;
-    expect(holder.isPolling).toBe(false);
+  it("uses the default interval", () => {
+    expect(new PollingHolder<number>().interval).toBe(5000);
   });
 });

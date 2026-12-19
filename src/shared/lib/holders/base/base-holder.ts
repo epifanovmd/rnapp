@@ -7,40 +7,82 @@ import {
 } from "mobx";
 
 import {
-  CancellablePromise,
+  type CancellablePromise,
+  type HolderError,
   HolderStatus,
-  IApiResponse,
-  IHolderError,
-  isCancelError,
-  isCancelResponse,
+  type IApiResponse,
+  type IHolderError,
+  type IHolderResult,
   toHolderError,
 } from "../holder.types";
+import { canceledResult, settle } from "./settle";
 
-/** Обработчики жизненного цикла запроса для `BaseHolder._request`. */
-export interface IHolderRequestHandlers<TResponse, TApiError, TResult> {
-  /** Перевод холдера в состояние загрузки — до вызова запроса. */
+/**
+ * Шаги запроса для `BaseHolder._request`; все выполняются внутри action.
+ * Исключение `onSuccess` (сбой разбора ответа) становится ошибкой запроса.
+ * Остальные шаги — код холдера и не бросают: их исключение — ошибка
+ * реализации и выходит наружу, а не маскируется под ошибку запроса.
+ */
+export interface IRequestHandlers<
+  TResponse,
+  TData,
+  TError extends IHolderError,
+> {
+  /** Перевод в состояние загрузки — до вызова запроса. */
   onStart: () => void;
-  /** Ответ без ошибки последнего запроса. */
-  onSuccess: (data: TResponse | null | undefined) => TResult;
-  /** Ошибка последнего запроса: из ответа или брошенная. */
-  onError: (error: TApiError) => TResult;
-  /** Отмена последнего запроса — восстановление статуса. */
+  /** Ответ без ошибки: применить и вернуть данные результата. */
+  onSuccess: (data: TResponse | null) => TData | null;
+  /** Ошибка ответа или брошенная: записать (`_commit`) и решить судьбу прежних данных. */
+  onError: (error: HolderError<TError>) => void;
+  /** Запрос отменён: вернуть состояние до запроса (`_restoreSettled` и параметры). */
   onCancel: () => void;
-  /** Результат для отменённого или устаревшего запроса. */
-  skipped: () => TResult;
+  /** Результат получен (успех или ошибка): запомнить параметры показанных данных. */
+  onSettle?: () => void;
 }
 
+interface IActiveRequest {
+  controller: AbortController;
+  promise: CancellablePromise | null;
+  onCancel: () => void;
+  /**
+   * Вытесняемый запрос — до начала этого (`onStart`): состояние ещё его, и
+   * отмена в этот момент возвращает состояние до него.
+   */
+  superseded: IActiveRequest | null;
+}
+
+const abortRequest = (request: IActiveRequest) => {
+  request.controller.abort();
+
+  try {
+    request.promise?.cancel?.();
+  } catch {
+    // Отмена уже выполнена сигналом; сбой `cancel()` промиса не мешает восстановлению.
+  }
+};
+
+interface ISettledState<TError extends IHolderError> {
+  status: HolderStatus;
+  error: HolderError<TError> | null;
+}
+
+/**
+ * Основа холдеров чтения: статус, ошибка и конвейер запроса. Новый запрос
+ * отменяет предыдущий (`AbortSignal` и `cancel()` промиса); применяется только
+ * ответ последнего. Отмена возвращает состояние, бывшее до запроса.
+ */
 export abstract class BaseHolder<TError extends IHolderError = IHolderError> {
   status = HolderStatus.Idle;
-  error: TError | null = null;
+  error: HolderError<TError> | null = null;
 
-  protected _pendingFetch: CancellablePromise | null = null;
-
-  /** Номер последнего запущенного запроса: применяется только его результат. */
-  protected _requestId = 0;
+  private _active: IActiveRequest | null = null;
+  private _settled: ISettledState<TError> = {
+    status: HolderStatus.Idle,
+    error: null,
+  };
 
   constructor() {
-    makeObservable(this, {
+    makeObservable<this, "_commit">(this, {
       status: observable,
       error: observable.ref,
 
@@ -50,10 +92,10 @@ export abstract class BaseHolder<TError extends IHolderError = IHolderError> {
       isBusy: computed,
       isSuccess: computed,
       isError: computed,
+      isReady: computed,
 
-      setLoading: action,
-      setRefreshing: action,
-      setError: action,
+      cancel: action.bound,
+      _commit: action.bound,
     });
   }
 
@@ -69,11 +111,9 @@ export abstract class BaseHolder<TError extends IHolderError = IHolderError> {
     return this.status === HolderStatus.Refreshing;
   }
 
+  /** Идёт любой запрос: первичный или фоновый. */
   get isBusy() {
-    return (
-      this.status === HolderStatus.Loading ||
-      this.status === HolderStatus.Refreshing
-    );
+    return this.isLoading || this.isRefreshing;
   }
 
   get isSuccess() {
@@ -84,78 +124,151 @@ export abstract class BaseHolder<TError extends IHolderError = IHolderError> {
     return this.status === HolderStatus.Error;
   }
 
-  setLoading() {
-    this.status = HolderStatus.Loading;
-    this.error = null;
+  /** Результат уже есть: данные или ошибка; фоновая перезагрузка его не скрывает. */
+  get isReady() {
+    return this.isSuccess || this.isError || this.isRefreshing;
   }
 
-  setRefreshing() {
-    this.status = HolderStatus.Refreshing;
-    this.error = null;
+  /** Холдер уже получал результат: фоновая перезагрузка уместна. */
+  protected get _hasSettled() {
+    return this._settled.status !== HolderStatus.Idle;
   }
 
-  setError(error: TError | IHolderError | string) {
-    this.status = HolderStatus.Error;
-    this.error =
-      typeof error === "string"
-        ? ({ message: error } as TError)
-        : (error as TError);
-  }
+  /** Отменяет текущий запрос: ответ не применится, состояние — как до запроса. */
+  cancel() {
+    const active = this._abortActive();
 
-  /** Статус после отмены последнего запроса: `Success` при наличии данных, иначе `Idle`. */
-  protected _restoreStatus(hasData: boolean) {
-    runInAction(() => {
-      this.status = hasData ? HolderStatus.Success : HolderStatus.Idle;
-    });
+    // Обработчик отмены (`abort`) мог запустить новый запрос — он и владеет состоянием.
+    if (!active || this._active !== null) return;
+
+    (active.superseded ?? active).onCancel();
+    this._onRequestEnd();
   }
 
   /**
-   * Общий конвейер загрузки: отменяет предыдущий запрос и применяет результат,
-   * только если запрос остался последним (устаревший ответ не перезаписывает свежий).
+   * Запрос начался (до `onStart`). Синхронный шаг конвейера для подклассов:
+   * не зависит от порядка реакций MobX.
    */
-  protected async _request<TResponse, TApiError extends IHolderError, TResult>(
-    fn: () => Promise<IApiResponse<TResponse, TApiError>>,
-    handlers: IHolderRequestHandlers<TResponse, TApiError, TResult>,
-  ): Promise<TResult> {
-    this._pendingFetch?.cancel?.();
-    this._pendingFetch = null;
+  protected _onRequestStart() {}
 
-    const id = ++this._requestId;
-    const isLatest = () => id === this._requestId;
+  /**
+   * Запрос закончился: ответ, ошибка или отмена (`cancel()`, отмена ответом), в
+   * том числе до отправки. Выполняется в action вместе с результатом — до
+   * реакций на него. Вытеснение новым запросом и `reset()` концом не считаются:
+   * за вытеснением сразу следует начало нового.
+   */
+  protected _onRequestEnd() {}
 
-    handlers.onStart();
+  /**
+   * Синхронная запись состояния; запоминается как состояние «до запроса». Во
+   * время идущего запроса (ручная запись данных) статус не публикуется: холдер
+   * остаётся занят, а отмена вернёт записанное.
+   */
+  protected _commit(
+    status: HolderStatus,
+    error: HolderError<TError> | null = null,
+  ) {
+    this._settled = { status, error };
+    if (this._active !== null) return;
 
-    let promise: CancellablePromise | null = null;
+    this.status = status;
+    this.error = error;
+  }
 
-    try {
-      promise = fn();
-      this._pendingFetch = promise;
+  /** Отмена текущего запроса без восстановления статуса (новый запрос или сброс). */
+  protected _abortActive(): IActiveRequest | null {
+    const active = this._active;
 
-      const res = (await promise) as IApiResponse<TResponse, TApiError>;
+    if (!active) return null;
 
-      if (!isLatest()) return handlers.skipped();
+    this._active = null;
+    abortRequest(active);
 
-      if (isCancelResponse(res)) {
-        handlers.onCancel();
+    return active;
+  }
 
-        return handlers.skipped();
+  protected _restoreSettled() {
+    this.status = this._settled.status;
+    this.error = this._settled.error;
+  }
+
+  protected async _request<TResponse, TData>(
+    fn: (signal: AbortSignal) => Promise<IApiResponse<TResponse, TError>>,
+    handlers: IRequestHandlers<TResponse, TData, TError>,
+  ): Promise<IHolderResult<TData, TError>> {
+    const { onCancel } = handlers;
+    const request: IActiveRequest = {
+      controller: new AbortController(),
+      promise: null,
+      onCancel: () => runInAction(onCancel),
+      superseded: this._active,
+    };
+
+    // Новый запрос — владелец до отмены прежнего: обработчик `abort` прежнего
+    // может запустить ещё один, и тогда последним будет он.
+    this._active = request;
+    if (request.superseded) abortRequest(request.superseded);
+    if (this._active !== request) return canceledResult();
+    request.superseded = null;
+
+    this._onRequestStart();
+    runInAction(handlers.onStart);
+
+    // Реакция на начало запроса отменила или вытеснила его — запрос не уходит.
+    if (this._active !== request) return canceledResult();
+
+    const outcome = await settle(() => {
+      const promise: CancellablePromise<IApiResponse<TResponse, TError>> = fn(
+        request.controller.signal,
+      );
+
+      request.promise = promise;
+
+      return promise;
+    }, request.controller.signal);
+
+    if (this._active !== request) return canceledResult();
+
+    this._active = null;
+
+    const fail = (error: HolderError<TError>): IHolderResult<TData, TError> => {
+      handlers.onError(error);
+      handlers.onSettle?.();
+
+      return { data: null, error, isCanceled: false };
+    };
+
+    const apply = (): IHolderResult<TData, TError> => {
+      if (outcome.kind === "canceled") {
+        onCancel();
+
+        return canceledResult<TData, TError>();
       }
 
-      if (res.error) return handlers.onError(res.error);
+      if (outcome.kind === "error") return fail(outcome.error);
 
-      return handlers.onSuccess(res.data);
-    } catch (e) {
-      if (!isLatest()) return handlers.skipped();
+      let data: TData | null;
 
-      if (isCancelError(e)) {
-        handlers.onCancel();
-
-        return handlers.skipped();
+      try {
+        data = handlers.onSuccess(outcome.data);
+      } catch (e) {
+        // Сбой обработки ответа (select, keyExtractor) — ошибка, а не зависший Loading.
+        return fail(toHolderError(e));
       }
 
-      return handlers.onError(toHolderError(e) as TApiError);
-    } finally {
-      if (this._pendingFetch === promise) this._pendingFetch = null;
-    }
+      handlers.onSettle?.();
+
+      return { data, error: null, isCanceled: false };
+    };
+
+    // Конец запроса — в том же action, до реакций: запрос, запущенный реакцией
+    // на результат, начнётся уже после конца предыдущего.
+    return runInAction(() => {
+      const result = apply();
+
+      this._onRequestEnd();
+
+      return result;
+    });
   }
 }

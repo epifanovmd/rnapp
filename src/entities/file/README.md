@@ -19,20 +19,21 @@ summary: Файлы пользователя — список страницам
 
 ## Устройство
 
-- `model/store.ts` — `FileStore`: страницы по 20 через `getMyFiles({ mine, offset, limit })`.
-  `setMine` сбрасывает и перезагружает список.
+- `model/store.ts` — `FileStore`: страницы по 20 через
+  `getMyFiles({ mine, offset, limit }, { signal })`; `mine` — аргумент загрузки холдера
+  (`InfiniteHolder<IFileDto, boolean>`). `setMine` сбрасывает и перезагружает список.
 - `upload(file)` — `uploadProgress` 0..1 из `onUploadProgress`; загруженный встаёт в начало
   (`prependIfNotExists`). `uploadMany` — по одному, `uploadQueue` = `{ index, count }`; ошибка
   файла не останавливает остальные, результат — `{ uploaded, errors }`.
 - `images` — изображения из загруженных страниц своих файлов (кандидаты в аватар).
-- `model/realtime.ts`: `file:uploaded` → в начало, `file:processed` → обновить, если есть,
+- `model/realtime.ts`: `file:uploaded` → в начало, `file:processed` → обновить, если есть (во время загрузки — в пришедшем ответе),
   `file:deleted` → убрать. После переподключения сокета (не первого) — `refresh()`, если список
   уже загружался.
 - Тесты — `model/__tests__/file-{store,realtime}.test.ts`.
 
 ## Зависимости
 
-- `@shared/api` (`IMainApi`, `toHolderPage`), `@shared/lib/{holders,files,http,socket,di}`.
+- `@shared/api` (`IMainApi`), `@shared/lib/{holders,files,http,socket,di}`.
 - Используется: `app` (DI, `AppDataStore`), `features/file-upload`, `delete-file`,
   `profile-settings`, `pages/stack/files`.
 

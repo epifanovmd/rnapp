@@ -31,7 +31,11 @@ describe("AuditStore", () => {
 
     await store.loadMore();
 
-    expect(getMyAudit).toHaveBeenNthCalledWith(2, { cursor: "c1", limit: 20 });
+    expect(getMyAudit).toHaveBeenNthCalledWith(
+      2,
+      { cursor: "c1", limit: 20 },
+      { signal: expect.any(AbortSignal) },
+    );
     expect(store.events.map(e => e.id)).toEqual(["e1", "e2", "e3"]);
     expect(store.eventsHolder.hasMore).toBe(false);
   });
@@ -76,6 +80,29 @@ const deferred = <T>() => {
 
 const page = (ids: string[], nextCursor: string | null) => ({
   data: { items: ids.map(event), nextCursor },
+});
+
+describe("AuditStore — pull-to-refresh", () => {
+  it("перезагружает первую страницу фоном", async () => {
+    const getMyAudit = jest
+      .fn()
+      .mockResolvedValueOnce(page(["e1"], "c-1"))
+      .mockResolvedValueOnce(page(["e0", "e1"], null));
+    const store = new AuditStore({ getMyAudit } as unknown as IMainApi);
+
+    await store.load();
+    const refreshing = store.refresh();
+
+    expect(store.eventsHolder.isRefreshing).toBe(true);
+    expect(store.events.map(e => e.id)).toEqual(["e1"]);
+
+    await refreshing;
+    expect(store.events.map(e => e.id)).toEqual(["e0", "e1"]);
+    expect(getMyAudit).toHaveBeenLastCalledWith(
+      { cursor: undefined, limit: 20 },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
 });
 
 describe("AuditStore — устаревшие ответы", () => {
