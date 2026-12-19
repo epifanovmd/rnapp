@@ -24,20 +24,12 @@ export interface IUseLiveDataOptions<TTarget> {
 const toRoom = (room: LiveRoom) =>
   typeof room === "string" ? { type: room, id: "all" } : room;
 
-/** `run` после переподключения; первое подключение — не повод. */
-const onReconnect = (socket: ISocketTransport, run: () => void) => {
-  let wasConnected = socket.state.status === "connected";
-
-  return socket.onConnect(() => {
-    if (wasConnected) run();
-    wasConnected = true;
-  });
-};
-
 /**
  * Данные (список или объект), которые поддерживают события сервера, на время
- * жизни компонента: вход в комнату и действия на события. После
- * переподключения данные перечитываются — события за время обрыва потеряны.
+ * жизни компонента: вход в комнату и действия на события. Данные
+ * перечитываются, когда события могли пройти мимо: после подтверждения входа
+ * в комнату, отложенного до подключения или повторного, а без комнаты — после
+ * подключения сокета.
  * Действия и цель — последнего рендера; переподписка — при смене набора
  * событий, комнаты или `enabled`.
  */
@@ -69,7 +61,8 @@ export const useLiveData = <TTarget extends ILiveTarget>(
       );
     const leave =
       roomType === undefined || roomId === undefined
-        ? onReconnect(socket, refresh)
+        ? // Подключение после подписки — события до него не доставлены.
+          socket.onConnect(refresh)
         : subscribeSocketRoom(socket, roomType, roomId, refresh);
 
     return () => {

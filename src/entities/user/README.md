@@ -31,8 +31,10 @@ summary: Текущий пользователь — профиль, роли и
 - `model/session-store.ts` — `handleSessionTerminated`: убирает сессию; если это текущая
   (`IAuthSessionGuard.isCurrentSession`) или `"all"` (аккаунт удалён) — `guard.signOut()`.
 - `api/user-socket.ts` — `UserSocketService.subscribe(handlers)`: события `profile:*`, `user:*`,
-  `session:*`; `profile:subscribe` шлётся на каждом подключении; `onReconnect` — только после
-  переподключения, не первого подключения.
+  `session:*`; `profile:subscribe` с подтверждением на каждом подключении (без ответа — до 3
+  попыток по 2 с: сервер слушает событие не сразу после подключения); `onResync` — после
+  подтверждения (в том числе первого подключения после подписки: события до него не
+  доставлены).
 - `model/realtime.ts` — мост событий в сторы: `user:privileges-changed`, свой
   `profile:updated` и переподключение → `refresh()`; username/email/приватность — точечный
   patch; `session:new`/`terminated` → `ISessionStore`.

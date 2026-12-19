@@ -1,5 +1,11 @@
-export * from "./emit-queue";
-export * from "./persistent-listeners";
-export * from "./reconnect-scheduler";
-export * from "./socket.transport";
-export * from "./socket.transport.types";
+export type {
+  AppSocket,
+  IEmitWithAckOptions,
+  SocketConnectionStatus,
+  SocketEventHandler,
+  SocketEventsMap,
+  SocketStatusListener,
+  SocketTransportState,
+} from "./socket.transport.types";
+export { ISocketTransport } from "./socket.transport.types";
+export { ISocketTransportConfig } from "./socket-transport.config";

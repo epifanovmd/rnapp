@@ -30,7 +30,7 @@ describe("FileRealtime — переподключение", () => {
     expect(store.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("список не загружали или первое подключение — без запроса", () => {
+  it("список не загружали — без запроса; загруженный — и при первом подключении", () => {
     const idle = setup(true, "connected");
     const first = setup(false, "connecting");
 
@@ -38,7 +38,8 @@ describe("FileRealtime — переподключение", () => {
     first.socket.reconnect();
 
     expect(idle.store.refresh).not.toHaveBeenCalled();
-    expect(first.store.refresh).not.toHaveBeenCalled();
+    // События до подключения не доставлены — загруженный список перечитать.
+    expect(first.store.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("после dispose переподключение не трогает стор", () => {

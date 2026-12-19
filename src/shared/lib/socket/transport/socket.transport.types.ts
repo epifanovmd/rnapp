@@ -1,6 +1,5 @@
-import { createInjectDecorator } from "@shared/lib/di";
-import { SupportInitialize } from "@shared/lib/utils";
-import { Socket as SocketIO } from "socket.io-client";
+import { createInjectDecorator, type SupportInitialize } from "@shared/lib/di";
+import { type Socket as SocketIO } from "socket.io-client";
 
 export type SocketEventHandler = (...args: any[]) => void;
 export type SocketEventsMap = Record<string, SocketEventHandler>;
@@ -15,6 +14,11 @@ export interface SocketTransportState {
 }
 
 export type SocketStatusListener = (state: SocketTransportState) => void;
+
+export interface IEmitWithAckOptions {
+  /** Сколько ждать подтверждения сервера, мс; по умолчанию — из конфига транспорта. */
+  timeoutMs?: number;
+}
 
 export const ISocketTransport =
   createInjectDecorator<ISocketTransport>("ISocketTransport");
@@ -31,18 +35,22 @@ export interface ISocketTransport extends SupportInitialize {
     handler: (...args: TArgs) => void,
   ): () => void;
 
+  /**
+   * Отправка без подтверждения. Без соединения — в очередь до подключения
+   * (с лимитом и сроком): доставка не гарантирована.
+   */
   emit<TArgs extends any[]>(event: string, ...args: TArgs): void;
 
   /**
-   * Emit with acknowledgement and automatic retry.
-   * Returns the ack response from the server.
-   * Retries up to `maxRetries` times with exponential backoff on failure/timeout.
+   * Отправка с подтверждением сервера: ответ — результат промиса. Без
+   * соединения или без ответа за `timeoutMs` — reject. Не повторяет: повтор
+   * неидемпотентной операции решает вызывающий.
    */
-  emitWithAck<T = unknown>(
+  emitWithAck<TResponse = unknown>(
     event: string,
-    data: unknown,
-    opts?: { timeoutMs?: number; maxRetries?: number },
-  ): Promise<T>;
+    data?: unknown,
+    options?: IEmitWithAckOptions,
+  ): Promise<TResponse>;
 
   onConnect(handler: () => void): () => void;
   onDisconnect(handler: (reason: string) => void): () => void;

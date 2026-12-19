@@ -246,17 +246,18 @@ describe("useLiveData", () => {
     expect(roles.items).toEqual([row("a", "A2"), row("c")]);
   });
 
-  it("without a room refreshes on reconnect, not on the first connect", () => {
+  it("without a room refreshes on any connect after subscribing", () => {
     const { list, calls } = fakeList();
 
     socket.state.status = "connecting";
     renderHook(() => useLiveData(list, { on: {} }));
 
-    socket.reconnect();
-    expect(calls).toEqual([]);
-
+    // Подключение после подписки: события до него не доставлены.
     socket.reconnect();
     expect(calls).toEqual(["refresh"]);
+
+    socket.reconnect();
+    expect(calls).toEqual(["refresh", "refresh"]);
   });
 
   it("uses actions of the latest render and resubscribes on a new event set", () => {

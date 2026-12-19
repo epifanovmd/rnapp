@@ -1,522 +1,510 @@
-import type { IAppStateService } from "@shared/lib/app-state";
-import type { INetworkStatusService } from "@shared/lib/network";
-import { connect as ioConnect } from "socket.io-client";
+import { createEnvironment, tick } from "./io-test-utils";
+import { testRuntime } from "./test-runtime";
 
-import type { ITokenProvider } from "../../contract";
-import { SocketTransport } from "../socket.transport";
-
-jest.mock("socket.io-client", () => ({ connect: jest.fn() }));
+// Транспорт тянет сервис сети, а тот — нативный модуль NetInfo.
 jest.mock("@react-native-community/netinfo", () => ({}));
 
-type Handler = (...args: any[]) => void;
-type AuthOption = Record<string, unknown> | ((cb: Handler) => void);
-
-/**
- * Фейковый socket.io-клиент. Как настоящий: `active` — клиент сам будет
- * переподключаться; отказ middleware и разрыв сервером его снимают.
- */
-const createIoSocket = (auth: AuthOption) => {
-  const handlers = new Map<string, Set<Handler>>();
-  const fire = (event: string, ...args: unknown[]) =>
-    [...(handlers.get(event) ?? [])].forEach(h => h(...args));
-
-  const socket = {
-    auth,
-    active: false,
-    connected: false,
-    emitted: [] as Array<{ event: string; args: unknown[] }>,
-    connectCalls: 0,
-    io: { opts: { query: {} } },
-    on: (event: string, h: Handler) => {
-      handlers.set(event, (handlers.get(event) ?? new Set()).add(h));
-
-      return socket;
-    },
-    once: (event: string, h: Handler) => {
-      const wrapped = Object.assign(
-        (...args: unknown[]) => {
-          socket.off(event, h);
-          h(...args);
-        },
-        { fn: h },
-      );
-
-      return socket.on(event, wrapped);
-    },
-    off: (event: string, h: Handler) => {
-      handlers.get(event)?.forEach(item => {
-        if (item === h || (item as { fn?: Handler }).fn === h) {
-          handlers.get(event)!.delete(item);
-        }
-      });
-
-      return socket;
-    },
-    removeAllListeners: () => {
-      handlers.clear();
-
-      return socket;
-    },
-    emit: (event: string, ...args: unknown[]) => {
-      socket.emitted.push({ event, args });
-
-      return socket;
-    },
-    connect: () => {
-      socket.connectCalls++;
-      socket.active = true;
-
-      return socket;
-    },
-    disconnect: () => {
-      const wasConnected = socket.connected;
-
-      socket.active = false;
-      socket.connected = false;
-      if (wasConnected) fire("disconnect", "io client disconnect");
-
-      return socket;
-    },
-    /** Данные handshake, которые клиент отправил бы серверу. */
-    handshake: async (): Promise<Record<string, unknown>> => {
-      if (typeof socket.auth !== "function") return socket.auth;
-
-      const cb = socket.auth;
-
-      return new Promise(resolve => cb(resolve));
-    },
-    accept: () => {
-      socket.connected = true;
-      fire("connect");
-    },
-    /** Отказ middleware: клиент сам больше не переподключается. */
-    reject: (message: string) => {
-      socket.active = false;
-      fire("connect_error", new Error(message));
-    },
-    /** Сетевая ошибка: клиент переподключится сам. */
-    transportError: () => fire("connect_error", new Error("websocket error")),
-    kick: () => {
-      socket.active = false;
-      socket.connected = false;
-      fire("disconnect", "io server disconnect");
-    },
-    fire,
-  };
-
-  return socket;
-};
-
-type IoSocket = ReturnType<typeof createIoSocket>;
-
-const connectMock = jest.mocked(ioConnect);
-
-let io: IoSocket;
-let wake: (isActive: boolean) => void;
-let appActive = true;
-/** Смена активности приложения: сервис и подписчики видят одно и то же. */
-const setAppActive = (isActive: boolean) => {
-  appActive = isActive;
-  wake(isActive);
-};
-let online: () => void;
-let tokenListener: (token: string) => void;
-let provider: ITokenProvider & {
-  ensureFreshToken: jest.Mock;
-  refreshToken: jest.Mock;
-};
-
-const createTransport = () => {
-  const appState: IAppStateService = {
-    get isActive() {
-      return appActive;
-    },
-    onChange: cb => {
-      wake = cb;
-
-      return () => undefined;
-    },
-  };
-  const network: INetworkStatusService = {
-    isOnline: true,
-    onOnline: cb => {
-      online = cb;
-
-      return () => undefined;
-    },
-    onOffline: () => () => undefined,
-  };
-
-  return new SocketTransport(provider, appState, network);
-};
-
-const flush = () => jest.advanceTimersByTimeAsync(0);
-
 beforeEach(() => {
-  jest.useFakeTimers();
-  appActive = true;
-  connectMock.mockClear();
-
-  let token = "stale";
-
-  provider = {
-    get accessToken() {
-      return token;
-    },
-    ensureFreshToken: jest.fn(async () => {
-      token = "fresh";
-    }),
-    refreshToken: jest.fn(async () => {
-      token = "refreshed";
-    }),
-    onTokenChange: cb => {
-      tokenListener = cb;
-
-      return () => undefined;
-    },
-  };
-
-  connectMock.mockImplementation(((
-    _url: string,
-    opts: { auth: AuthOption },
-  ) => {
-    io = createIoSocket(opts.auth);
-
-    return io;
-  }) as never);
+  testRuntime.useFakeTimers();
+  // Разброс задержки повторов — посередине: задержки ровно 1, 2, 4… с.
+  testRuntime.spyOn(Math, "random").mockReturnValue(0.5);
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  testRuntime.useRealTimers();
+  testRuntime.restoreAllMocks();
 });
 
-describe("SocketTransport", () => {
+describe("SocketTransport: подключение и токен", () => {
   it("handshake берёт токен после ensureFreshToken, а не устаревший", async () => {
-    createTransport().initialize();
+    const env = createEnvironment();
 
-    await expect(io.handshake()).resolves.toEqual({ token: "fresh" });
-    expect(provider.ensureFreshToken).toHaveBeenCalled();
-  });
+    env.transport.initialize();
 
-  it("токен не уходит в query URL", () => {
-    createTransport().initialize();
-
-    const opts = connectMock.mock.calls[0][1] as { query?: object };
-
-    expect(opts.query ?? {}).toEqual({});
+    await expect(env.io.handshake()).resolves.toEqual({ token: "fresh" });
+    expect(env.provider.ensureFreshToken).toHaveBeenCalled();
   });
 
   it("после отказа middleware переподключается тем же сокетом со свежим токеном", async () => {
-    createTransport().initialize();
-    io.reject("Срок действия токена истёк");
+    const env = createEnvironment();
 
-    await jest.advanceTimersByTimeAsync(1000);
+    env.transport.initialize();
+    env.io.reject("Срок действия токена истёк");
+    await tick(1000);
 
-    expect(provider.refreshToken).toHaveBeenCalledTimes(1);
-    expect(io.connectCalls).toBe(2);
-    expect(connectMock).toHaveBeenCalledTimes(1);
+    expect(env.provider.refreshToken).toHaveBeenCalledTimes(1);
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.sockets).toHaveLength(1);
   });
 
   it("сетевую ошибку оставляет встроенному переподключению", async () => {
-    createTransport().initialize();
-    io.transportError();
+    const env = createEnvironment();
 
-    await jest.advanceTimersByTimeAsync(30_000);
+    env.transport.initialize();
+    env.io.transportError();
+    await tick(30_000);
 
-    expect(io.connectCalls).toBe(1);
+    expect(env.io.connectCalls).toBe(1);
   });
 
   it("после разрыва сервером обновляет токен и переподключается", async () => {
-    const transport = createTransport();
+    const env = createEnvironment();
 
-    transport.initialize();
-    io.accept();
-    io.kick();
+    env.transport.initialize();
+    env.io.accept();
+    env.io.kick();
+    expect(env.transport.state.status).toBe("connecting");
 
-    expect(transport.state.status).toBe("connecting");
+    await tick(1000);
 
-    await jest.advanceTimersByTimeAsync(1000);
-
-    expect(provider.refreshToken).toHaveBeenCalledTimes(1);
-    expect(io.connectCalls).toBe(2);
+    expect(env.provider.refreshToken).toHaveBeenCalledTimes(1);
+    expect(env.io.connectCalls).toBe(2);
   });
 
-  it("повторяет с нарастающей задержкой, пока сервер отказывает", async () => {
-    createTransport().initialize();
-    io.reject("denied");
-    await jest.advanceTimersByTimeAsync(1000);
-    io.reject("denied");
-    await jest.advanceTimersByTimeAsync(1000);
+  it("повторяет с нарастающей задержкой, пока сервер отказывает; успех сбрасывает её", async () => {
+    const env = createEnvironment();
 
-    expect(io.connectCalls).toBe(2);
+    env.transport.initialize();
+    env.io.reject("denied");
+    await tick(1000);
+    env.io.reject("denied");
+    await tick(1000);
+    expect(env.io.connectCalls).toBe(2);
 
-    await jest.advanceTimersByTimeAsync(1000);
+    await tick(1000);
+    expect(env.io.connectCalls).toBe(3);
 
-    expect(io.connectCalls).toBe(3);
+    env.io.accept();
+    env.io.kick();
+    await tick(1000);
+    expect(env.io.connectCalls).toBe(4);
   });
 
-  it("успешное подключение сбрасывает задержку", async () => {
-    createTransport().initialize();
-    io.reject("denied");
-    await jest.advanceTimersByTimeAsync(1000);
-    io.accept();
-    io.kick();
-    await jest.advanceTimersByTimeAsync(1000);
+  it("свои обработчики подключения — первыми: подписчик видит статус connected", () => {
+    const env = createEnvironment();
+    const seen: string[] = [];
 
-    expect(io.connectCalls).toBe(3);
+    env.transport.onConnect(() => seen.push(env.transport.state.status));
+    env.transport.initialize();
+    env.io.accept();
+
+    expect(seen).toEqual(["connected"]);
   });
 
-  it("возвращение приложения поднимает неактивный сокет сразу, не пересоздавая", async () => {
-    createTransport().initialize();
-    io.reject("denied");
+  it("disconnect останавливает повторы; connect после него — новый сокет", async () => {
+    const env = createEnvironment();
 
-    wake(true);
-    await flush();
+    env.transport.initialize();
+    env.io.reject("denied");
+    env.transport.disconnect();
+    await tick(30_000);
+    env.setAppActive(true);
+    await tick();
 
-    expect(io.connectCalls).toBe(2);
-    expect(connectMock).toHaveBeenCalledTimes(1);
-  });
+    expect(env.io.connectCalls).toBe(1);
+    expect(env.transport.state.status).toBe("disconnected");
 
-  it("появление сети поднимает неактивный сокет", async () => {
-    createTransport().initialize();
-    io.reject("denied");
+    const connecting = env.transport.connect();
 
-    online();
-    await flush();
-
-    expect(io.connectCalls).toBe(2);
-  });
-
-  it("не трогает сокет, который переподключается сам", async () => {
-    createTransport().initialize();
-    io.transportError();
-
-    wake(true);
-    online();
-    await flush();
-
-    expect(io.connectCalls).toBe(1);
-  });
-
-  it("auth:expired → отправляет свежий токен по живому соединению", async () => {
-    createTransport().initialize();
-    io.accept();
-
-    io.fire("auth:expired", { graceMs: 30_000 });
-    await flush();
-
-    expect(provider.ensureFreshToken).toHaveBeenCalled();
-    expect(io.emitted).toContainEqual({
-      event: "auth:refresh",
-      args: [{ accessToken: "fresh" }],
-    });
-  });
-
-  it("новый токен сразу уходит серверу, пока соединение живо", () => {
-    createTransport().initialize();
-    io.accept();
-
-    tokenListener("next");
-
-    expect(io.emitted).toContainEqual({
-      event: "auth:refresh",
-      args: [{ accessToken: "next" }],
-    });
-  });
-
-  it("новый токен без соединения не отправляется", () => {
-    createTransport().initialize();
-
-    tokenListener("next");
-
-    expect(io.emitted.map(e => e.event)).not.toContain("auth:refresh");
-  });
-
-  it("disconnect останавливает повторы", async () => {
-    const transport = createTransport();
-
-    transport.initialize();
-    io.reject("denied");
-    transport.disconnect();
-
-    await jest.advanceTimersByTimeAsync(30_000);
-    wake(true);
-    await flush();
-
-    expect(io.connectCalls).toBe(1);
-    expect(transport.state.status).toBe("disconnected");
-  });
-
-  it("connect после disconnect создаёт новый сокет", async () => {
-    const transport = createTransport();
-
-    transport.initialize();
-    transport.disconnect();
-
-    const connecting = transport.connect();
-
-    io.accept();
-
+    env.io.accept();
     await expect(connecting).resolves.toBeUndefined();
-    expect(connectMock).toHaveBeenCalledTimes(2);
+    expect(env.sockets).toHaveLength(2);
   });
 
-  it("подписки on/onConnect переживают disconnect → connect", async () => {
-    const transport = createTransport();
-    const onEvent = jest.fn();
-    const onConnect = jest.fn();
+  it("подписки on/onConnect переживают пересоздание сокета; отписка снимает их и с будущего", async () => {
+    const env = createEnvironment();
+    const onEvent = testRuntime.fn();
+    const onConnect = testRuntime.fn();
+    const removed = testRuntime.fn();
 
-    transport.initialize();
-    transport.on("item:updated", onEvent);
-    transport.onConnect(onConnect);
-    transport.disconnect();
+    env.transport.initialize();
+    env.transport.on("item:updated", onEvent);
+    env.transport.onConnect(onConnect);
+    const off = env.transport.on("item:removed", removed);
 
-    const connecting = transport.connect();
+    env.transport.disconnect();
+    off();
 
-    io.accept();
+    const connecting = env.transport.connect();
+
+    env.io.accept();
     await connecting;
-    io.fire("item:updated", { id: 1 });
+    env.io.fire("item:updated", { id: 1 });
+    env.io.fire("item:removed", { id: 1 });
 
     expect(onConnect).toHaveBeenCalledTimes(1);
     expect(onEvent).toHaveBeenCalledWith({ id: 1 });
+    expect(removed).not.toHaveBeenCalled();
+  });
+});
+
+describe("SocketTransport: отправка", () => {
+  it("emit без соединения — после подключения, устаревший — не уходит", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.transport.emit("old", 1);
+    await tick(31_000);
+    env.transport.emit("hello", 2);
+    expect(env.io.emitted).toEqual([]);
+
+    env.io.accept();
+
+    expect(env.io.sent("hello")).toEqual([{ event: "hello", args: [2] }]);
+    expect(env.io.sent("old")).toEqual([]);
   });
 
-  it("отписка владельца снимает обработчик и с будущего сокета", async () => {
-    const transport = createTransport();
-    const onEvent = jest.fn();
+  it("emitWithAck без данных — событие без аргумента (`undefined` ушёл бы как `null`)", () => {
+    const env = createEnvironment();
 
-    transport.initialize();
-    const off = transport.on("item:updated", onEvent);
+    env.transport.initialize();
+    env.io.accept();
+    env.transport.emitWithAck("profile:subscribe").catch(() => undefined);
 
-    transport.disconnect();
-    off();
+    const [sent] = env.io.sent("profile:subscribe");
 
-    const connecting = transport.connect();
-
-    io.accept();
-    await connecting;
-    io.fire("item:updated", { id: 1 });
-
-    expect(onEvent).not.toHaveBeenCalled();
+    expect(sent.args).toHaveLength(1);
+    expect(typeof sent.args[0]).toBe("function");
   });
 
-  it("очередь emit отправляется после подключения", () => {
-    const transport = createTransport();
+  it("emitWithAck: ответ сервера, без соединения и без ответа — ошибка", async () => {
+    const env = createEnvironment();
 
-    transport.initialize();
-    transport.emit("hello", 1);
+    env.transport.initialize();
+    await expect(env.transport.emitWithAck("job:start", 1)).rejects.toThrow(
+      "no connection",
+    );
 
-    expect(io.emitted).toEqual([]);
+    env.io.accept();
 
-    io.accept();
+    const answered = env.transport.emitWithAck("job:start", 1);
 
-    expect(io.emitted).toContainEqual({ event: "hello", args: [1] });
+    env.io.ack("job:start", { ok: true });
+    await expect(answered).resolves.toEqual({ ok: true });
+
+    const silent = env.transport
+      .emitWithAck("job:start", 2, { timeoutMs: 1000 })
+      .catch((error: Error) => error.message);
+
+    await tick(1000);
+    await expect(silent).resolves.toContain("ack timeout");
+    expect(env.io.sent("job:start")).toHaveLength(2);
   });
-  it("возвращение приложения проверяет живое соединение пингом", async () => {
-    createTransport().initialize();
-    io.accept();
+});
 
-    wake(true);
+describe("SocketTransport: обновление токена по соединению", () => {
+  it("новый токен уходит серверу, пока соединение живо; без соединения — нет", () => {
+    const env = createEnvironment();
 
-    expect(io.emitted.map(e => e.event)).toContain("ping");
+    env.transport.initialize();
+    env.changeToken("early");
+    expect(env.io.sent("auth:refresh")).toEqual([]);
 
-    io.fire("pong");
-    await jest.advanceTimersByTimeAsync(10_000);
+    env.io.accept();
+    env.changeToken("next");
 
-    expect(io.connectCalls).toBe(1);
-  });
-
-  it("без ответа на пинг переподключается тем же сокетом", async () => {
-    const transport = createTransport();
-
-    transport.initialize();
-    io.accept();
-
-    wake(true);
-    await jest.advanceTimersByTimeAsync(5_000);
-
-    expect(io.connectCalls).toBe(2);
-    expect(io.active).toBe(true);
-    expect(connectMock).toHaveBeenCalledTimes(1);
-
-    await jest.advanceTimersByTimeAsync(30_000);
-
-    expect(provider.refreshToken).not.toHaveBeenCalled();
+    expect(env.io.sent("auth:refresh")[0].args[0]).toEqual({
+      accessToken: "next",
+    });
   });
 
-  describe("фон", () => {
-    it("через 30 с в фоне отключается, не пересоздавая сокет и подписчиков", async () => {
-      const transport = createTransport();
-      const handler = jest.fn();
+  it("auth:expired → свежий токен по живому соединению", async () => {
+    const env = createEnvironment();
 
-      transport.initialize();
-      transport.on("ping:any", handler);
-      io.accept();
-      setAppActive(false);
+    env.transport.initialize();
+    env.io.accept();
+    env.io.fire("auth:expired", { graceMs: 30_000 });
+    await tick();
 
-      await jest.advanceTimersByTimeAsync(29_000);
-      expect(io.connected).toBe(true);
+    expect(env.provider.ensureFreshToken).toHaveBeenCalled();
+    expect(env.io.sent("auth:refresh")[0].args[0]).toEqual({
+      accessToken: "fresh",
+    });
+  });
 
-      await jest.advanceTimersByTimeAsync(1_000);
-      expect(io.connected).toBe(false);
-      expect(transport.state.status).toBe("disconnected");
+  it("отказ сервера принять токен — принудительное обновление и повтор", async () => {
+    const env = createEnvironment();
 
-      // В фоне не переподключается сам.
-      await jest.advanceTimersByTimeAsync(60_000);
-      expect(io.connectCalls).toBe(1);
+    env.transport.initialize();
+    env.io.accept();
+    env.changeToken("rejected");
+    env.io.ack("auth:refresh", { ok: false, error: "Токен другой сессии" });
+    await tick();
 
-      setAppActive(true);
-      await flush();
-      expect(io.connectCalls).toBe(2);
-      expect(connectMock).toHaveBeenCalledTimes(1);
-
-      io.accept();
-      io.fire("ping:any");
-      expect(handler).toHaveBeenCalledTimes(1);
+    expect(env.provider.refreshToken).toHaveBeenCalledTimes(1);
+    expect(env.io.sent("auth:refresh").at(-1)?.args[0]).toEqual({
+      accessToken: "refreshed",
     });
 
-    it("отключение в фоне посреди подключения: по возвращении подключается заново", async () => {
-      const transport = createTransport();
+    env.io.ack("auth:refresh", { ok: true });
+    await tick();
+    expect(env.io.connectCalls).toBe(1);
+  });
 
-      transport.initialize();
-      setAppActive(false);
-      await jest.advanceTimersByTimeAsync(30_000);
-      expect(transport.state.status).toBe("disconnected");
+  it("повторный отказ — переподключение с новым handshake", async () => {
+    const env = createEnvironment();
 
-      setAppActive(true);
-      await flush();
-      expect(io.connectCalls).toBe(2);
+    env.transport.initialize();
+    env.io.accept();
+    env.changeToken("rejected");
+    env.io.ack("auth:refresh", { ok: false });
+    await tick();
+    env.io.ack("auth:refresh", { ok: false });
+    await tick();
 
-      io.accept();
-      expect(transport.state.status).toBe("connected");
-    });
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.transport.state.status).toBe("connecting");
+  });
 
-    it("короткий уход в фон — без отключения", async () => {
-      const transport = createTransport();
+  it("не обновился токен после отказа — переподключение", async () => {
+    const env = createEnvironment();
 
-      transport.initialize();
-      io.accept();
-      setAppActive(false);
-      await jest.advanceTimersByTimeAsync(10_000);
-      setAppActive(true);
-      io.fire("pong");
-      // Отложенное отключение отменено: на 32-й секунде с ухода в фон сокет
-      // жив (до таймаута очередного пинга, 35 с, — чтобы его не задеть).
-      await jest.advanceTimersByTimeAsync(22_000);
+    env.transport.initialize();
+    env.io.accept();
+    env.provider.refreshToken.mockRejectedValueOnce(new Error("offline"));
+    env.changeToken("rejected");
+    env.io.ack("auth:refresh", { ok: false });
+    await tick();
 
-      expect(io.connectCalls).toBe(1);
-      expect(transport.state.status).not.toBe("disconnected");
-    });
+    expect(env.io.connectCalls).toBe(2);
+  });
 
-    it("появление сети в фоне не поднимает сокет", async () => {
-      createTransport().initialize();
-      io.reject("denied");
-      setAppActive(false);
+  it("токен после обновления не сменился — переподключение", async () => {
+    const env = createEnvironment();
 
-      online();
-      await flush();
+    env.transport.initialize();
+    env.io.accept();
+    env.provider.refreshToken.mockImplementationOnce(async () => undefined);
+    env.changeToken("rejected");
+    env.io.ack("auth:refresh", { ok: false });
+    await tick();
 
-      expect(io.connectCalls).toBe(1);
-    });
+    expect(env.io.connectCalls).toBe(2);
+  });
+
+  it("без ответа на auth:refresh соединение не трогается", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.accept();
+    env.changeToken("next");
+    await tick(10_000);
+
+    expect(env.io.connectCalls).toBe(1);
+    expect(env.provider.refreshToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("SocketTransport: возвращение и сеть", () => {
+  it("возвращение поднимает отказавшийся сокет сразу, не пересоздавая", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.reject("denied");
+    env.setAppActive(true);
+    await tick();
+
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.sockets).toHaveLength(1);
+  });
+
+  it("появление сети не ждёт следующей попытки socket.io", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.transportError();
+    env.goOnline();
+    await tick();
+
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.io.active).toBe(true);
+  });
+
+  it("живое соединение проверяется пингом: ответ есть — не трогается", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.accept();
+    await tick(10_000);
+    env.setAppActive(true);
+    env.goOnline();
+
+    expect(env.io.sent("ping")).toHaveLength(1);
+
+    env.io.fire("pong");
+    await tick(10_000);
+    expect(env.io.connectCalls).toBe(1);
+  });
+
+  it("без ответа на пинг — переподключение тем же сокетом без обновления токена", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.accept();
+    await tick(10_000);
+    env.setAppActive(true);
+    await tick(5_000);
+
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.io.active).toBe(true);
+    expect(env.sockets).toHaveLength(1);
+
+    await tick(30_000);
+    expect(env.provider.refreshToken).not.toHaveBeenCalled();
+  });
+
+  it("только что подключённое соединение пингом не проверяется", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.accept();
+    env.setAppActive(true);
+    await tick(9_000);
+    env.goOnline();
+
+    expect(env.io.sent("ping")).toEqual([]);
+  });
+
+  it("идущую попытку подключения повторное событие не обрывает", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.goOnline();
+    env.setAppActive(true);
+    await tick();
+    expect(env.io.connectCalls).toBe(1);
+
+    env.io.transportError();
+    env.io.startAttempt();
+    env.goOnline();
+    await tick();
+    expect(env.io.connectCalls).toBe(1);
+  });
+
+  it("веб: в фоне сокет не отключается, сеть в фоне поднимает его", async () => {
+    const env = createEnvironment();
+
+    env.transport.initialize();
+    env.io.accept();
+    env.setAppActive(false);
+    await tick(10 * 60_000);
+    expect(env.io.connected).toBe(true);
+
+    env.io.kick();
+    env.provider.refreshToken.mockClear();
+    env.goOnline();
+    await tick();
+    expect(env.io.connectCalls).toBe(2);
+  });
+});
+
+describe("SocketTransport: отключение в фоне (backgroundSuspendMs)", () => {
+  const suspending = () => createEnvironment({ backgroundSuspendMs: 30_000 });
+
+  it("через 30 с в фоне отключается, не пересоздавая сокет и подписчиков", async () => {
+    const env = suspending();
+    const handler = testRuntime.fn();
+
+    env.transport.initialize();
+    env.transport.on("any:event", handler);
+    env.io.accept();
+    env.setAppActive(false);
+
+    await tick(29_000);
+    expect(env.io.connected).toBe(true);
+
+    await tick(1_000);
+    expect(env.io.connected).toBe(false);
+    expect(env.transport.state.status).toBe("disconnected");
+
+    await tick(60_000);
+    expect(env.io.connectCalls).toBe(1);
+
+    env.setAppActive(true);
+    await tick();
+    expect(env.io.connectCalls).toBe(2);
+    expect(env.sockets).toHaveLength(1);
+
+    env.io.accept();
+    env.io.fire("any:event");
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("отключение посреди подключения: по возвращении подключается заново", async () => {
+    const env = suspending();
+
+    env.transport.initialize();
+    env.setAppActive(false);
+    await tick(30_000);
+    expect(env.transport.state.status).toBe("disconnected");
+
+    env.setAppActive(true);
+    await tick();
+    expect(env.io.connectCalls).toBe(2);
+
+    env.io.accept();
+    expect(env.transport.state.status).toBe("connected");
+  });
+
+  it("короткий уход в фон — без отключения", async () => {
+    const env = suspending();
+
+    env.transport.initialize();
+    env.io.accept();
+    env.setAppActive(false);
+    await tick(10_000);
+    env.setAppActive(true);
+    env.io.fire("pong");
+    await tick(60_000);
+
+    expect(env.io.connectCalls).toBe(1);
+    expect(env.transport.state.status).toBe("connected");
+  });
+
+  it("появление сети в фоне не поднимает сокет", async () => {
+    const env = suspending();
+
+    env.transport.initialize();
+    env.io.reject("denied");
+    env.setAppActive(false);
+    env.goOnline();
+    await tick();
+
+    expect(env.io.connectCalls).toBe(1);
+  });
+
+  it("отключение в фоне, пока обновлялся токен, — без подключения", async () => {
+    const env = suspending();
+    let finishRefresh: () => void = () => undefined;
+
+    env.transport.initialize();
+    env.provider.refreshToken.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          finishRefresh = resolve;
+        }),
+    );
+    env.io.reject("denied");
+    env.setAppActive(false);
+    await tick(1000);
+    await tick(30_000);
+    expect(env.transport.state.status).toBe("disconnected");
+
+    finishRefresh();
+    await tick();
+    expect(env.io.connectCalls).toBe(1);
+  });
+
+  it("disconnect отменяет отложенное отключение", async () => {
+    const env = suspending();
+
+    env.transport.initialize();
+    env.io.accept();
+    env.setAppActive(false);
+    env.transport.disconnect();
+    await tick(30_000);
+
+    expect(env.transport.state.status).toBe("disconnected");
+    expect(env.sockets).toHaveLength(1);
   });
 });

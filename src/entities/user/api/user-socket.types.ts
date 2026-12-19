@@ -42,8 +42,11 @@ export interface UserSocketHandlers {
   onNewSession?: (data: SessionDto) => void;
   onSessionTerminated?: (data: SessionTerminatedPayload) => void;
   onPasswordChanged?: (data: UserPasswordChangedPayload) => void;
-  /** Сокет переподключился после обрыва или фона (не первое подключение): события за обрыв потеряны. */
-  onReconnect?: () => void;
+  /**
+   * Подключение после подписки — первое или повторное (с подпиской на профиль —
+   * после её подтверждения): события до него не доставлены, данные перечитать.
+   */
+  onResync?: () => void;
 }
 
 export const IUserSocketService =

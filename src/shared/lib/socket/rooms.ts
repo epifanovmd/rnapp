@@ -15,10 +15,9 @@ interface IRoomEntry {
   refs: number;
   /** false — сервер отказал или отозвал комнату: повторный вход не нужен. */
   active: boolean;
-  /** Вход уже отправлялся — следующий connect считается переподключением. */
-  joined: boolean;
-  rejoinListeners: Set<() => void>;
-  join: () => void;
+  resyncListeners: Set<() => void>;
+  /** Вход; `resync` — после подтверждения перечитать данные подписчиков. */
+  join: (resync: boolean) => void;
   dispose: () => void;
 }
 
@@ -33,28 +32,27 @@ const createRoomEntry = (
   const entry: IRoomEntry = {
     refs: 0,
     active: true,
-    joined: false,
-    rejoinListeners: new Set(),
-    join: () => {
+    resyncListeners: new Set(),
+    join: resync => {
       if (!entry.active) return;
 
       socket.emit("room:subscribe", { type, id }, (ack: IRoomAck) => {
         // Нет прав или комната недоступна — повторять бессмысленно.
-        if (!ack?.ok) entry.active = false;
+        if (!ack?.ok) {
+          entry.active = false;
+
+          return;
+        }
+        // Только теперь события комнаты доходят: перечитанное раньше могло их пропустить.
+        if (resync) entry.resyncListeners.forEach(listener => listener());
       });
     },
     dispose: () => undefined,
   };
 
-  const offConnect = socket.onConnect(() => {
-    const isRejoin = entry.joined;
-
-    entry.join();
-    entry.joined = true;
-    if (entry.active && isRejoin) {
-      entry.rejoinListeners.forEach(listener => listener());
-    }
-  });
+  // Вход по подключению — отложенный или повторный: данные подписчиков могли
+  // устареть, пока сокета не было.
+  const offConnect = socket.onConnect(() => entry.join(true));
 
   const offRevoked = socket.on<[IRoomPayload]>("room:revoked", room => {
     if (room.type === type && room.id === id) entry.active = false;
@@ -70,18 +68,19 @@ const createRoomEntry = (
 
 /**
  * Подписка на серверную комнату (`room:subscribe { type, id }`) с
- * автоматическим восстановлением после reconnect. Подписки на одну комнату
- * считаются по ссылкам: вход — у первого подписчика, выход
- * (`room:unsubscribe`, только при подключённом сокете) — после отписки
- * последнего. `onRejoin` — после повторного входа: события за время обрыва
- * потеряны, данные нужно перечитать. Отказ сервера или `room:revoked`
- * (права больше нет) — повторные входы прекращаются. Возвращает отписку.
+ * восстановлением после переподключения. Подписки на одну комнату считаются
+ * по ссылкам: вход — у первого подписчика, выход (`room:unsubscribe`, только
+ * при подключённом сокете) — после отписки последнего. `onResync` — после
+ * подтверждения входа, отложенного до подключения или повторного: события до
+ * входа не доставлены, данные нужно перечитать. Вход сразу при подписке
+ * перечитывания не требует. Отказ сервера или `room:revoked` (права больше
+ * нет) — повторные входы прекращаются. Возвращает отписку.
  */
 export const subscribeSocketRoom = (
   socket: ISocketTransport,
   type: string,
   id: string,
-  onRejoin?: () => void,
+  onResync?: () => void,
 ): (() => void) => {
   const key = `${type}:${id}`;
   const rooms = roomsBySocket.get(socket) ?? new Map<string, IRoomEntry>();
@@ -96,27 +95,24 @@ export const subscribeSocketRoom = (
     rooms.set(key, room);
     // Не подключён — войдём по connect: иначе запрос ушёл бы дважды (из
     // очереди отправки и из обработчика подключения).
-    if (isConnected) {
-      room.join();
-      room.joined = true;
-    }
+    if (isConnected) room.join(false);
   } else if (!room.active) {
     // Отказ мог случиться до смены прав — новый подписчик входит заново.
     room.active = true;
-    if (isConnected) room.join();
+    if (isConnected) room.join(false);
   }
 
   const entry = room;
-  const listener = () => onRejoin?.();
+  const listener = () => onResync?.();
   let subscribed = true;
 
   entry.refs++;
-  entry.rejoinListeners.add(listener);
+  entry.resyncListeners.add(listener);
 
   return () => {
     if (!subscribed) return;
     subscribed = false;
-    entry.rejoinListeners.delete(listener);
+    entry.resyncListeners.delete(listener);
     entry.refs--;
 
     if (entry.refs > 0) return;

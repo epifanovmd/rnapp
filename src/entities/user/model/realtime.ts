@@ -41,7 +41,7 @@ export class UserRealtime implements IUserRealtime {
       onSessionTerminated: ({ sessionId }) => {
         this._sessionStore.handleSessionTerminated(sessionId);
       },
-      onReconnect: () => {
+      onResync: () => {
         this._userStore.refresh().then();
       },
     });

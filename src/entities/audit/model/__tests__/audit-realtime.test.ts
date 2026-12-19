@@ -34,7 +34,7 @@ describe("AuditRealtime — переподключение", () => {
     expect(store.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("лента не загружена или первое подключение — без запроса", () => {
+  it("лента не загружена — без запроса; загруженная — и при первом подключении", () => {
     const idle = setup(false, "connected");
     const first = setup(true, "connecting");
 
@@ -42,7 +42,8 @@ describe("AuditRealtime — переподключение", () => {
     first.socket.reconnect();
 
     expect(idle.store.refresh).not.toHaveBeenCalled();
-    expect(first.store.refresh).not.toHaveBeenCalled();
+    // События до подключения не доставлены — загруженную ленту перечитать.
+    expect(first.store.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("после dispose ни события, ни переподключение не трогают стор", () => {

@@ -13,15 +13,12 @@ export class AuditRealtime implements IAuditRealtime {
 
   /** `audit:created` в ленту; после переподключения (обрыв, фон) загруженная лента перечитывается. */
   initialize() {
-    let connected = this._transport.state.status === "connected";
     const unsubscribe = [
+      // Подключение после подписки (первое или после обрыва, фона): события до
+      // него не доставлены. Лента уже грузилась (в том числе обновляется
+      // сейчас) — перечитать: идущий запрос мог быть собран до подключения.
       this._transport.onConnect(() => {
-        // Лента уже грузилась (в том числе обновляется сейчас): перечитать —
-        // идущий запрос мог быть собран до обрыва.
-        if (connected && !this._store.eventsHolder.isIdle) {
-          this._store.refresh();
-        }
-        connected = true;
+        if (!this._store.eventsHolder.isIdle) this._store.refresh();
       }),
       this._transport.on<[AuditEventDto]>("audit:created", event =>
         this._store.prepend(event),

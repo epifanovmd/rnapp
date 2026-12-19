@@ -2,27 +2,27 @@ import { subscribeSocketRoom } from "../rooms";
 import { createFakeSocket } from "../testing";
 
 describe("subscribeSocketRoom", () => {
-  it("после переподключения — снова вход в комнату и onRejoin; после отписки — нет", () => {
+  it("после переподключения — снова вход в комнату и onResync; после отписки — нет", () => {
     const socket = createFakeSocket();
-    const onRejoin = jest.fn();
+    const onResync = jest.fn();
     const unsubscribe = subscribeSocketRoom(
       socket,
       "projects",
       "all",
-      onRejoin,
+      onResync,
     );
 
-    expect(onRejoin).not.toHaveBeenCalled();
+    expect(onResync).not.toHaveBeenCalled();
 
     socket.reconnect();
     expect(
       socket.emitted.filter(e => e.event === "room:subscribe"),
     ).toHaveLength(2);
-    expect(onRejoin).toHaveBeenCalledTimes(1);
+    expect(onResync).toHaveBeenCalledTimes(1);
 
     unsubscribe();
     socket.reconnect();
-    expect(onRejoin).toHaveBeenCalledTimes(1);
+    expect(onResync).toHaveBeenCalledTimes(1);
     expect(socket.emitted.at(-1)?.event).toBe("room:unsubscribe");
     expect(socket.emitted.at(-1)?.args[0]).toEqual({
       type: "projects",
@@ -32,7 +32,7 @@ describe("subscribeSocketRoom", () => {
 
   it("нет прав на комнату — не переподписывается и не перечитывает", () => {
     const socket = createFakeSocket();
-    const onRejoin = jest.fn();
+    const onResync = jest.fn();
 
     socket.emit = (event, ...args) => {
       socket.emitted.push({ event, args });
@@ -40,10 +40,10 @@ describe("subscribeSocketRoom", () => {
 
       if (typeof ack === "function") ack({ ok: false });
     };
-    subscribeSocketRoom(socket, "tasks", "all", onRejoin);
+    subscribeSocketRoom(socket, "tasks", "all", onResync);
     socket.reconnect();
 
-    expect(onRejoin).not.toHaveBeenCalled();
+    expect(onResync).not.toHaveBeenCalled();
     expect(
       socket.emitted.filter(e => e.event === "room:subscribe"),
     ).toHaveLength(1);
@@ -51,14 +51,14 @@ describe("subscribeSocketRoom", () => {
 
   it("сервер отозвал комнату — без повторного входа и перечитывания", () => {
     const socket = createFakeSocket();
-    const onRejoin = jest.fn();
+    const onResync = jest.fn();
 
-    subscribeSocketRoom(socket, "tasks", "all", onRejoin);
+    subscribeSocketRoom(socket, "tasks", "all", onResync);
     subscribeSocketRoom(socket, "projects", "all");
     socket.fire("room:revoked", { type: "tasks", id: "all" });
     socket.reconnect();
 
-    expect(onRejoin).not.toHaveBeenCalled();
+    expect(onResync).not.toHaveBeenCalled();
     expect(
       socket.emitted
         .filter(e => e.event === "room:subscribe")
@@ -66,15 +66,15 @@ describe("subscribeSocketRoom", () => {
     ).toEqual(["tasks", "projects", "projects"]);
   });
 
-  it("подписка до подключения — один вход после connect, без onRejoin", () => {
+  it("подписка до подключения — один вход после connect и перечитывание после подтверждения", () => {
     const socket = createFakeSocket();
-    const onRejoin = jest.fn();
+    const onResync = jest.fn();
 
     (socket as { state: unknown }).state = {
       status: "connecting",
       error: null,
     };
-    subscribeSocketRoom(socket, "tasks", "all", onRejoin);
+    subscribeSocketRoom(socket, "tasks", "all", onResync);
     expect(socket.emitted).toHaveLength(0);
 
     (socket as { state: unknown }).state = {
@@ -86,7 +86,26 @@ describe("subscribeSocketRoom", () => {
     expect(
       socket.emitted.filter(e => e.event === "room:subscribe"),
     ).toHaveLength(1);
-    expect(onRejoin).not.toHaveBeenCalled();
+    expect(onResync).toHaveBeenCalledTimes(1);
+  });
+
+  it("перечитывание — только после подтверждения входа", () => {
+    const socket = createFakeSocket();
+    const onResync = jest.fn();
+    const acks: Array<(ack: { ok: boolean }) => void> = [];
+
+    socket.emit = (event, ...args) => {
+      socket.emitted.push({ event, args });
+      const ack = args.at(-1);
+
+      if (typeof ack === "function") acks.push(value => ack(value));
+    };
+    subscribeSocketRoom(socket, "tasks", "all", onResync);
+    socket.reconnect();
+    expect(onResync).not.toHaveBeenCalled();
+
+    acks.at(-1)?.({ ok: true });
+    expect(onResync).toHaveBeenCalledTimes(1);
   });
 
   it("общая комната двух подписчиков — один вход, выход только после последней отписки", () => {

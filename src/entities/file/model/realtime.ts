@@ -13,13 +13,11 @@ export class FileRealtime implements IFileRealtime {
 
   /** События файлов в стор; после переподключения (обрыв, фон) загруженный список перечитывается. */
   initialize() {
-    let connected = this._transport.state.status === "connected";
     const unsubscribe = [
+      // Подключение после подписки (первое или после обрыва, фона): события до
+      // него не доставлены — загруженный список перечитать.
       this._transport.onConnect(() => {
-        if (connected && !this._store.filesHolder.isIdle) {
-          this._store.refresh();
-        }
-        connected = true;
+        if (!this._store.filesHolder.isIdle) this._store.refresh();
       }),
       this._transport.on<[IFileDto]>("file:uploaded", file =>
         this._store.handleFileUploaded(file),

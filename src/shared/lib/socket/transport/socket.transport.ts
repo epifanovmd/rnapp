@@ -1,25 +1,25 @@
-import { SOCKET_BASE_URL } from "@shared/config/env";
 import { IAppStateService } from "@shared/lib/app-state";
 import { INetworkStatusService } from "@shared/lib/network";
 import { injectable } from "inversify";
-import { connect } from "socket.io-client";
 
 import { ITokenProvider } from "../contract";
+import { probeConnection } from "./connection-probe";
 import { EmitQueue } from "./emit-queue";
 import { PersistentListeners } from "./persistent-listeners";
 import { ReconnectScheduler } from "./reconnect-scheduler";
 import {
-  AppSocket,
+  type AppSocket,
+  type IEmitWithAckOptions,
   ISocketTransport,
-  SocketStatusListener,
-  SocketTransportState,
+  type SocketStatusListener,
+  type SocketTransportState,
 } from "./socket.transport.types";
-
-/** Application-level heartbeat interval. */
-const HEARTBEAT_INTERVAL_MS = 30_000;
-
-/** Max time to wait for pong response. */
-const HEARTBEAT_TIMEOUT_MS = 5_000;
+import { SocketAuth } from "./socket-auth";
+import { ISocketFactory } from "./socket-factory";
+import {
+  DEFAULT_SOCKET_TRANSPORT_CONFIG,
+  ISocketTransportConfig,
+} from "./socket-transport.config";
 
 const noop = () => {};
 
@@ -28,47 +28,67 @@ interface IPendingConnect {
   reject: (err: Error) => void;
 }
 
-/** Через сколько в фоне отключать сокет, мс. */
-const BACKGROUND_SUSPEND_MS = 30_000;
-
 /**
  * Одно долгоживущее соединение socket.io.
  *
- * - Токен запрашивается перед каждым handshake (`auth`-колбэк), поэтому
- *   встроенные повторы не уходят со старым токеном после фона.
  * - Сетевые обрывы переподключает сам socket.io. Когда он сдаётся — сервер
  *   отказал в подключении или разорвал его (`socket.active === false`), —
- *   транспорт обновляет токен и повторяет с backoff.
- * - Новый токен уходит по живому соединению (`auth:refresh`), в том числе
- *   в ответ на `auth:expired`, — сервер не рвёт соединение по сроку.
- * - Возвращение приложения и появление сети поднимают сдавшийся сокет сразу,
- *   а живой проверяют пингом: после фона соединение может оказаться мёртвым.
+ *   транспорт обновляет токен и повторяет с нарастающей задержкой.
+ * - Возвращение приложения и появление сети: сдавшийся сокет поднимается
+ *   сразу, ожидающий следующей попытки — тоже, а «живой» проверяется пингом:
+ *   после сна соединение может оказаться мёртвым.
+ * - С `backgroundSuspendMs` сокет в фоне отключается и подключается по
+ *   возвращении; подписчики и комнаты сохраняются.
+ * - Подписки `on`/`onConnect` переживают пересоздание сокета; обработчики
+ *   подключения подписчиков выполняются, когда статус уже `connected`.
  */
 @injectable()
 export class SocketTransport implements ISocketTransport {
   private _socket: AppSocket | null = null;
   private _isManualDisconnect = false;
-  /** Приостановлен в фоне: не переподключаться до возвращения приложения. */
+  /** Отключён в фоне: не переподключаться до возвращения приложения. */
   private _isSuspended = false;
-  private _backgroundTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Сокет, который сейчас проверяется пингом. */
+  private _probing: AppSocket | null = null;
+  /** Идёт попытка подключения (handshake): её не перезапускать. */
+  private _isAttempting = false;
+  /** Когда соединение установлено: только что подключённое не проверяется. */
+  private _connectedAt = 0;
   private _pending: IPendingConnect | null = null;
+  private _suspendTimer: ReturnType<typeof setTimeout> | null = null;
 
   private _statusListeners = new Set<SocketStatusListener>();
   private _persistentListeners = new PersistentListeners();
   private _emitQueue = new EmitQueue();
-
-  private _heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private _heartbeatTimeout: ReturnType<typeof setTimeout> | null = null;
-
+  private _reconnect = new ReconnectScheduler();
   private _state: SocketTransportState = { status: "idle", error: null };
   private _initializeDisposers: (() => void) | null = null;
-  private _reconnect = new ReconnectScheduler();
 
+  private readonly _auth: SocketAuth;
+  private readonly _config: ISocketTransportConfig;
+
+  /**
+   * Провайдер токена необязателен: без него соединение гостевое — сервер
+   * такие принимает. Конфиг — частичный, остальное по умолчанию.
+   */
   constructor(
-    @ITokenProvider() private _tokenProvider: ITokenProvider,
+    @ISocketFactory() private _factory: ISocketFactory,
     @IAppStateService() private _appState: IAppStateService,
     @INetworkStatusService() private _network: INetworkStatusService,
-  ) {}
+    @ISocketTransportConfig({ optional: true })
+    config?: Partial<ISocketTransportConfig>,
+    @ITokenProvider({ optional: true }) tokenProvider?: ITokenProvider,
+  ) {
+    this._config = { ...DEFAULT_SOCKET_TRANSPORT_CONFIG, ...config };
+    this._auth = new SocketAuth(
+      {
+        isConnected: () => this._socket?.connected ?? false,
+        emitWithAck: (event, data) => this.emitWithAck(event, data),
+        restart: () => this._restart(),
+      },
+      tokenProvider,
+    );
+  }
 
   get state(): SocketTransportState {
     return this._state;
@@ -77,15 +97,8 @@ export class SocketTransport implements ISocketTransport {
   initialize(): () => void {
     if (this._initializeDisposers) return this._initializeDisposers;
 
-    const disposeToken = this._tokenProvider.onTokenChange(this._sendToken);
-    const disposeAppActive = this._appState.onChange(isActive => {
-      if (isActive) {
-        this._cancelBackgroundSuspend();
-        this._onWake();
-      } else {
-        this._scheduleBackgroundSuspend();
-      }
-    });
+    const disposeToken = this._auth.watch();
+    const disposeAppActive = this._appState.onChange(this._onAppActiveChange);
     const disposeNetworkOnline = this._network.onOnline(this._onWake);
 
     this.connect().catch(noop);
@@ -94,7 +107,6 @@ export class SocketTransport implements ISocketTransport {
       disposeToken();
       disposeAppActive();
       disposeNetworkOnline();
-      this._cancelBackgroundSuspend();
       this.disconnect();
       this._initializeDisposers = null;
     };
@@ -137,6 +149,7 @@ export class SocketTransport implements ISocketTransport {
     this._pending = pending;
 
     if (!socket.active) {
+      this._isAttempting = true;
       this._setState({ status: "connecting", error: null });
       socket.connect();
     }
@@ -147,6 +160,8 @@ export class SocketTransport implements ISocketTransport {
   /** Подписки `on`/`onConnect` сохраняются до отписки владельцем и переходят на следующий сокет. */
   disconnect(): void {
     this._isManualDisconnect = true;
+    this._isAttempting = false;
+    this._cancelSuspend();
     this._reconnect.reset();
     this._emitQueue.clear();
     this._pending?.reject(new Error("Socket disconnected"));
@@ -169,50 +184,38 @@ export class SocketTransport implements ISocketTransport {
   }
 
   emit<TArgs extends any[]>(event: string, ...args: TArgs): void {
-    const doEmit = (socket: AppSocket) => socket.emit(event, ...args);
+    const send = (socket: AppSocket) => socket.emit(event, ...args);
 
-    if (this._socket?.connected) {
-      doEmit(this._socket);
-    } else {
-      this._emitQueue.enqueue(socket => doEmit(socket));
-    }
+    if (this._socket?.connected) send(this._socket);
+    else this._emitQueue.enqueue(send);
   }
 
-  async emitWithAck<T = unknown>(
+  emitWithAck<TResponse = unknown>(
     event: string,
-    data: unknown,
-    opts: { timeoutMs?: number; maxRetries?: number } = {},
-  ): Promise<T> {
-    const { timeoutMs = 3_000, maxRetries = 3 } = opts;
+    data?: unknown,
+    { timeoutMs = this._config.ackTimeoutMs }: IEmitWithAckOptions = {},
+  ): Promise<TResponse> {
+    const socket = this._socket;
 
-    let lastError: Error | undefined;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      if (!this._socket?.connected) {
-        try {
-          await this._waitForConnect(timeoutMs);
-        } catch {
-          lastError = new Error(
-            `[Socket] Not connected for '${event}' (attempt ${attempt + 1})`,
-          );
-          continue;
-        }
-      }
-
-      try {
-        return await this._emitWithTimeout<T>(event, data, timeoutMs);
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-
-        if (attempt < maxRetries) {
-          const delay = 1000 * Math.pow(2, attempt);
-
-          await new Promise<void>(r => setTimeout(r, delay));
-        }
-      }
+    if (!socket?.connected) {
+      return Promise.reject(new Error(`[Socket] '${event}': no connection`));
     }
 
-    throw lastError ?? new Error(`[Socket] emitWithAck '${event}' failed`);
+    return new Promise<TResponse>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`[Socket] '${event}': ack timeout`)),
+        timeoutMs,
+      );
+
+      const ack = (response: TResponse) => {
+        clearTimeout(timer);
+        resolve(response);
+      };
+
+      // `undefined` socket.io передал бы как `null`: событие без данных — без аргумента.
+      if (data === undefined) socket.emit(event, ack);
+      else socket.emit(event, data, ack);
+    });
   }
 
   onConnect(handler: () => void): () => void {
@@ -230,33 +233,23 @@ export class SocketTransport implements ISocketTransport {
   }
 
   private _createSocket(): AppSocket {
-    const socket: AppSocket = connect(SOCKET_BASE_URL, {
-      withCredentials: true,
-      autoConnect: false,
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 10_000,
-      randomizationFactor: 0.3,
-      transports: ["websocket"],
-      timeout: 10_000,
-      auth: this._provideAuth,
-    });
+    const socket = this._factory.create({ auth: this._auth.provideAuth });
 
     this._socket = socket;
-    this._persistentListeners.bindTo(socket);
-
+    // Свои обработчики — первыми: подписчики видят статус `connected`.
+    socket.io.on("reconnect_attempt", this._onAttemptStart);
     socket.on("connect", this._onConnect);
     socket.on("connect_error", this._onConnectError);
     socket.on("disconnect", this._onDisconnect);
-    socket.on("auth:expired", this._onAuthExpired);
+    socket.on("auth:expired", this._auth.onExpired);
+    this._persistentListeners.bindTo(socket);
 
     return socket;
   }
 
   private _teardown(): void {
-    this._stopHeartbeat();
     if (this._socket) {
+      this._socket.io.off("reconnect_attempt", this._onAttemptStart);
       this._socket.removeAllListeners();
       this._socket.disconnect();
       this._socket = null;
@@ -265,228 +258,149 @@ export class SocketTransport implements ISocketTransport {
 
   private _setState(partial: Partial<SocketTransportState>): void {
     this._state = { ...this._state, ...partial };
-    this._statusListeners.forEach(l => l(this._state));
+    this._statusListeners.forEach(listener => listener(this._state));
   }
 
-  /** Данные handshake: socket.io вызывает перед каждой попыткой подключения. */
-  private _provideAuth = (cb: (data: object) => void): void => {
-    const provider = this._tokenProvider;
-
-    provider
-      .ensureFreshToken()
-      .catch(noop)
-      .then(() => {
-        const token = provider.accessToken;
-
-        cb(token ? { token } : {});
-      });
-  };
-
-  /** Отдать серверу токен по живому соединению, чтобы тот продлил его срок. */
-  private _sendToken = (token: string): void => {
-    if (token && this._socket?.connected) {
-      this._socket.emit("auth:refresh", { accessToken: token });
+  /** socket.io отказался от сокета: сервер не принял подключение или разорвал его. */
+  private _hasGivenUp(): boolean {
+    if (this._isManualDisconnect || this._isSuspended || !this._socket) {
+      return false;
     }
-  };
-
-  /** Сокет, от которого socket.io отказался; живой или повторяющий не в счёт. */
-  private _isAbandoned(): boolean {
-    if (this._isManualDisconnect || !this._socket) return false;
-    if (this._isSuspended) return true;
 
     return !this._socket.connected && !this._socket.active;
   }
 
+  /** Сокет без попыток подключения: отказавшийся или отключённый в фоне. */
+  private _isAbandoned(): boolean {
+    if (this._isManualDisconnect || !this._socket) return false;
+
+    return this._isSuspended || this._hasGivenUp();
+  }
+
+  private _onAppActiveChange = (isActive: boolean): void => {
+    if (isActive) {
+      this._cancelSuspend();
+      this._onWake();
+    } else {
+      this._scheduleSuspend();
+    }
+  };
+
   /**
-   * Приложение вернулось или сеть появилась: брошенный сокет поднять сразу,
-   * без ожидания backoff, а живой проверить пингом.
+   * Приложение вернулось или сеть появилась: поднять сокет сразу, без
+   * ожидания задержки; «живой» — проверить пингом.
    */
   private _onWake = (): void => {
-    // Сеть появилась, пока приложение в фоне, — поднимем по возвращении.
-    if (!this._appState.isActive) return;
+    const socket = this._socket;
 
-    if (this._socket?.connected) {
-      this._sendHeartbeat();
+    if (this._isManualDisconnect || !socket) return;
+    // В фоне с отключением сокет поднимется по возвращении приложения.
+    if (!this._appState.isActive && this._config.backgroundSuspendMs !== null) {
+      return;
+    }
+
+    if (socket.connected) {
+      this._probe(socket);
 
       return;
     }
 
-    if (!this._isAbandoned()) return;
+    // Попытка уже идёт — не обрывать её повторным событием (вкладка + сеть).
+    if (this._isAttempting) return;
 
     this._reconnect.reset();
-    this.connect().catch(noop);
+    if (this._isAbandoned()) this.connect().catch(noop);
+    else this._restart();
   };
 
   /**
-   * Приложение ушло в фон: через `BACKGROUND_SUSPEND_MS` отключить сокет —
-   * live-события в фоне не нужны и тратят батарею и трафик. Подписчики и
-   * сокет сохраняются: по возвращении `_onWake` подключит его, комнаты
-   * войдут заново и перечитают пропущенное (`onRejoin`).
+   * Соединение считается живым: ответа на пинг нет — переподключиться. Только
+   * что подключённое не проверяется: сервер слушает `ping` не сразу после
+   * подключения, а мёртвым оно стать ещё не успело.
    */
-  private _scheduleBackgroundSuspend(): void {
-    this._cancelBackgroundSuspend();
-    this._backgroundTimer = setTimeout(() => {
-      this._backgroundTimer = null;
+  private _probe(socket: AppSocket): void {
+    if (this._probing === socket) return;
+    if (Date.now() - this._connectedAt < this._config.probeGraceMs) return;
+
+    this._probing = socket;
+    probeConnection(socket, this._config.probeTimeoutMs).then(isAlive => {
+      if (this._probing === socket) this._probing = null;
+      if (!isAlive && socket === this._socket) this._restart();
+    });
+  }
+
+  /**
+   * Новая попытка подключения тем же сокетом — сразу: соединение мертво,
+   * сервер не принял токен или socket.io ждёт следующей попытки.
+   */
+  private _restart(): void {
+    const socket = this._socket;
+
+    if (!socket || this._isManualDisconnect) return;
+
+    this._pending?.reject(new Error("Socket restarted"));
+    socket.disconnect();
+    this.connect().catch(noop);
+  }
+
+  private _scheduleSuspend(): void {
+    const delay = this._config.backgroundSuspendMs;
+
+    if (delay === null) return;
+
+    this._cancelSuspend();
+    this._suspendTimer = setTimeout(() => {
+      this._suspendTimer = null;
       this._suspend();
-    }, BACKGROUND_SUSPEND_MS);
+    }, delay);
   }
 
-  private _cancelBackgroundSuspend(): void {
-    if (this._backgroundTimer) clearTimeout(this._backgroundTimer);
-    this._backgroundTimer = null;
+  private _cancelSuspend(): void {
+    if (this._suspendTimer !== null) clearTimeout(this._suspendTimer);
+    this._suspendTimer = null;
   }
 
+  /**
+   * Отключение в фоне. Подписчики и сокет сохраняются: по возвращении
+   * `_onWake` подключит его, комнаты войдут заново и перечитают пропущенное.
+   */
   private _suspend(): void {
     if (this._isManualDisconnect || !this._socket) return;
 
     this._isSuspended = true;
+    this._isAttempting = false;
     this._reconnect.reset();
-    this._stopHeartbeat();
-    // Незавершённое подключение больше не завершится: иначе connect() по возвращении вернул бы его.
+    // Незавершённое подключение больше не завершится: по возвращении — новое.
     this._pending?.reject(new Error("Socket suspended"));
     this._socket.disconnect();
     this._setState({ status: "disconnected", error: null });
   }
 
-  /** socket.io сдался: обновить токен и повторить с backoff. */
+  /** socket.io сдался: обновить токен и повторить с задержкой. */
   private _scheduleReconnect(): void {
     this._reconnect.schedule(() => {
-      if (!this._isAbandoned()) return;
+      if (!this._hasGivenUp()) return;
 
-      this._tokenProvider
-        .refreshToken()
-        .catch(noop)
-        .then(() => {
-          if (this._isAbandoned()) this.connect().catch(noop);
-        });
-    });
-  }
-
-  private _startHeartbeat(): void {
-    this._stopHeartbeat();
-    this._heartbeatTimer = setInterval(() => {
-      this._sendHeartbeat();
-    }, HEARTBEAT_INTERVAL_MS);
-  }
-
-  private _stopHeartbeat(): void {
-    if (this._heartbeatTimer) {
-      clearInterval(this._heartbeatTimer);
-      this._heartbeatTimer = null;
-    }
-    if (this._heartbeatTimeout) {
-      clearTimeout(this._heartbeatTimeout);
-      this._heartbeatTimeout = null;
-    }
-  }
-
-  private _sendHeartbeat(): void {
-    const socket = this._socket;
-
-    if (!socket?.connected) return;
-    if (this._heartbeatTimeout) return;
-
-    const onPong = () => {
-      if (this._heartbeatTimeout) {
-        clearTimeout(this._heartbeatTimeout);
-        this._heartbeatTimeout = null;
-      }
-    };
-
-    socket.once("pong", onPong);
-    socket.emit("ping", { ts: Date.now() });
-
-    this._heartbeatTimeout = setTimeout(() => {
-      this._heartbeatTimeout = null;
-      socket.off("pong", onPong);
-      this._restart(socket);
-    }, HEARTBEAT_TIMEOUT_MS);
-  }
-
-  /**
-   * Соединение мертво, а socket.io этого не заметил. После `disconnect()`
-   * он сам не переподключается, поэтому сразу `connect()` тем же сокетом.
-   */
-  private _restart(socket: AppSocket): void {
-    if (socket !== this._socket || this._isManualDisconnect) return;
-
-    socket.disconnect();
-    this.connect().catch(noop);
-  }
-
-  private _emitWithTimeout<T>(
-    event: string,
-    data: unknown,
-    timeoutMs: number,
-  ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      if (!this._socket?.connected) {
-        reject(new Error("[Socket] Not connected"));
-
-        return;
-      }
-
-      let settled = false;
-
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error(`[Socket] Ack timeout for '${event}'`));
-        }
-      }, timeoutMs);
-
-      (this._socket as any).emit(event, data, (response: T) => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(response);
-        }
+      // Пока обновлялся токен, сокет могли отключить в фоне — тогда не подключать.
+      this._auth.refresh().then(() => {
+        if (this._hasGivenUp()) this.connect().catch(noop);
       });
     });
   }
 
-  private _waitForConnect(timeoutMs: number): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      if (this._socket?.connected) {
-        resolve();
-
-        return;
-      }
-
-      let settled = false;
-
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          dispose();
-          reject(
-            new Error("[Socket] Connect timeout while waiting for ack retry"),
-          );
-        }
-      }, timeoutMs);
-
-      const dispose = this.onConnect(() => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          dispose();
-          resolve();
-        }
-      });
-    });
-  }
+  private _onAttemptStart = (): void => {
+    this._isAttempting = true;
+  };
 
   private _onConnect = (): void => {
+    this._isAttempting = false;
+    this._connectedAt = Date.now();
     this._reconnect.reset();
     this._setState({ status: "connected", error: null });
-    this._startHeartbeat();
-    if (this._socket) {
-      this._emitQueue.flush(this._socket);
-    }
+    if (this._socket) this._emitQueue.flush(this._socket);
   };
 
   private _onDisconnect = (): void => {
-    this._stopHeartbeat();
     if (this._isManualDisconnect || this._isSuspended) return;
 
     this._setState({ status: "connecting" });
@@ -495,19 +409,11 @@ export class SocketTransport implements ISocketTransport {
   };
 
   private _onConnectError = (err: Error): void => {
+    this._isAttempting = false;
     if (this._isManualDisconnect) return;
 
     this._setState({ status: "error", error: err });
 
     if (!this._socket?.active) this._scheduleReconnect();
-  };
-
-  private _onAuthExpired = (): void => {
-    const provider = this._tokenProvider;
-
-    provider
-      .ensureFreshToken()
-      .catch(noop)
-      .then(() => this._sendToken(provider.accessToken));
   };
 }
