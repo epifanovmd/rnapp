@@ -218,4 +218,30 @@ describe("CursorHolder", () => {
     expect(holder.hasNewer).toBe(false);
     expect(await holder.navigateTo("2")).toBe(false);
   });
+
+  it("each direction keeps its own state: cancelling one keeps the other's error", async () => {
+    const { holder, query } = setup();
+
+    holder.load("chat");
+    query.calls[0].resolve(window(["5", "4", "3"], true, true));
+    await flush();
+
+    holder.loadNewer();
+    query.calls[1].resolve({ error: { message: "newer failed" } });
+    await flush();
+    expect(holder.isLoadNewerError).toBe(true);
+
+    holder.loadMore();
+    expect(holder.isLoadingMore).toBe(true);
+    holder.cancel();
+
+    expect(holder.loadMoreStatus).toBe("idle");
+    expect(holder.isLoadNewerError).toBe(true);
+    expect(holder.loadNewerError).toEqual({ message: "newer failed" });
+
+    // Новое окно сбрасывает оба направления.
+    holder.refresh();
+    expect(holder.loadNewerStatus).toBe("idle");
+    expect(holder.loadNewerError).toBeNull();
+  });
 });

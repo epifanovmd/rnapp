@@ -8,11 +8,12 @@ import {
   type IHolderError,
   type IHolderResult,
   type ItemKey,
-  RequestStatus,
+  type RequestStatus,
 } from "../holder.types";
 import { BaseListHolder } from "./base-list-holder";
-import { diffItems, type ItemChange } from "./item-changes";
-import { type IJournalEntry, replayJournal } from "./journal";
+import { ChangeJournal, type InsertPlacement } from "./change-journal";
+import { DirectionalRequest } from "./directional-request";
+import { type ItemChange } from "./item-changes";
 import { canceledResult } from "./settle";
 import { withoutKnown } from "./without-known";
 
@@ -20,6 +21,15 @@ import { withoutKnown } from "./without-known";
 interface IListState<TItem> {
   items: TItem[];
   restore: () => void;
+}
+
+/** Подгрузка в одном направлении: запрос и запись его страницы. */
+interface IDirectionalLoad<TPage, TItem, TError extends IHolderError> {
+  /** Начало подгрузки (до запроса): зафиксировать курсор. */
+  onStart?: () => void;
+  request: (signal: AbortSignal) => Promise<IApiResponse<TPage, TError>>;
+  /** Записать страницу ответа; вернуть её элементы. */
+  apply: (page: TPage | null) => TItem[];
 }
 
 /**
@@ -50,30 +60,29 @@ export abstract class BaseInfiniteHolder<
   TError extends IHolderError,
   TPage,
 > extends BaseListHolder<TItem, TError> {
-  loadMoreStatus = RequestStatus.Idle;
-  loadMoreError: HolderError<TError> | null = null;
+  /** Подгрузка старых: `loadMore`. */
+  protected readonly _older: DirectionalRequest<TError>;
 
   private _args: TArgs | undefined = undefined;
   /** Идущая загрузка первой страницы; `null` — не грузится. */
   private _first: IFirstLoad<TItem, TArgs> | null = null;
   /**
    * Изменения во время запроса данных по порядку: ответ мог быть собран до
-   * них. `null` — запрос не идёт или нет `keyExtractor`.
+   * них. Ведётся только с `keyExtractor`.
    */
-  private _journal: IJournalEntry<TItem, TArgs>[] | null = null;
-  /** Ключ элемента журнала: журнал ведётся только с `keyExtractor`. */
-  private readonly _journalKey = (item: TItem) =>
-    this._requireKeyExtractor()(item);
+  private readonly _journal: ChangeJournal<TItem, TArgs>;
+  /** Все направления подгрузки: одновременно идёт одна. */
+  private readonly _directions: DirectionalRequest<TError>[] = [];
   /** Аргументы показанного списка: к ним возвращает отмена; `null` — ещё не грузили. */
   private _settledParams: { args: TArgs | undefined } | null = null;
 
   constructor(keyExtractor?: (item: TItem) => ItemKey) {
     super(keyExtractor);
+    this._journal = new ChangeJournal(keyExtractor, isEqual);
+    this._older = this._addDirection();
 
     makeObservable<this, "_args">(this, {
       _args: observable.ref,
-      loadMoreStatus: observable,
-      loadMoreError: observable.ref,
 
       isLoadingMore: computed,
       canLoadMore: computed,
@@ -97,12 +106,20 @@ export abstract class BaseInfiniteHolder<
     return this.hasMore && this.isSuccess && this._isDirectionalIdle();
   }
 
+  get loadMoreStatus(): RequestStatus {
+    return this._older.status;
+  }
+
+  get loadMoreError(): HolderError<TError> | null {
+    return this._older.error;
+  }
+
   get isLoadingMore() {
-    return this.loadMoreStatus === RequestStatus.Loading;
+    return this._older.isLoading;
   }
 
   get isLoadMoreError() {
-    return this.loadMoreStatus === RequestStatus.Error;
+    return this._older.isError;
   }
 
   /** Аргументы последней загрузки. */
@@ -133,35 +150,11 @@ export abstract class BaseInfiniteHolder<
 
     const args = this._args as TArgs;
 
-    return this._request<TPage, TItem[]>(
-      signal => this._requestPage(false, args, signal),
-      {
-        onStart: () => {
-          this.loadMoreStatus = RequestStatus.Loading;
-          this.loadMoreError = null;
-          this._onLoadMoreStart(args);
-          this._startJournal();
-        },
-        onSuccess: page => {
-          const items = this._applyNext(page);
-
-          this._applyJournal();
-          this.loadMoreStatus = RequestStatus.Success;
-
-          return items;
-        },
-        onError: error => {
-          this._journal = null;
-          this.loadMoreStatus = RequestStatus.Error;
-          this.loadMoreError = error;
-        },
-        onCancel: () => {
-          this._journal = null;
-          this.loadMoreStatus = RequestStatus.Idle;
-          this._onDirectionalCancel();
-        },
-      },
-    );
+    return this._loadDirection(this._older, {
+      onStart: () => this._onLoadMoreStart(args),
+      request: signal => this._requestPage(false, args, signal),
+      apply: page => this._applyNext(page),
+    });
   }
 
   /** Сброс в исходное состояние; идущий запрос отменяется. */
@@ -171,9 +164,8 @@ export abstract class BaseInfiniteHolder<
     this._args = undefined;
     this._settledParams = null;
     this._first = null;
-    this._journal = null;
-    this.loadMoreStatus = RequestStatus.Idle;
-    this.loadMoreError = null;
+    this._journal.stop();
+    this._directions.forEach(direction => direction.clear());
     this._resetPaging();
     this._commit(HolderStatus.Idle);
   }
@@ -199,7 +191,50 @@ export abstract class BaseInfiniteHolder<
 
   /** Не идёт подгрузка ни в одном направлении. */
   protected _isDirectionalIdle(): boolean {
-    return !this.isLoadingMore;
+    return this._directions.every(direction => !direction.isLoading);
+  }
+
+  /** Новое направление подгрузки (у курсора — новые); вызывать в конструкторе. */
+  protected _addDirection(): DirectionalRequest<TError> {
+    const direction = new DirectionalRequest<TError>();
+
+    this._directions.push(direction);
+
+    return direction;
+  }
+
+  /**
+   * Подгрузка в направлении `direction`: ответ дописывается к списку, изменения
+   * периода подгрузки — поверх него. Условие подгрузки проверяет вызывающий.
+   */
+  protected _loadDirection(
+    direction: DirectionalRequest<TError>,
+    load: IDirectionalLoad<TPage, TItem, TError>,
+  ): Promise<IHolderResult<TItem[], TError>> {
+    return this._request<TPage, TItem[]>(load.request, {
+      onStart: () => {
+        direction.start();
+        load.onStart?.();
+        this._journal.start();
+      },
+      onSuccess: page => {
+        const items = load.apply(page);
+
+        this._replayOnto(0, this._args);
+        this._journal.stop();
+        direction.succeed();
+
+        return items;
+      },
+      onError: error => {
+        this._journal.stop();
+        direction.fail(error);
+      },
+      onCancel: () => {
+        this._journal.stop();
+        direction.cancel();
+      },
+    });
   }
 
   /**
@@ -213,43 +248,15 @@ export abstract class BaseInfiniteHolder<
   /** Начало дозагрузки списка этих аргументов. */
   protected _onLoadMoreStart(_args: TArgs) {}
 
-  /** Подгрузка отменена или вытеснена загрузкой первой страницы. */
-  protected _onDirectionalCancel() {}
-
-  /** Начало подгрузки: журнал изменений до её ответа. */
-  protected _startJournal() {
-    this._journal ??= this._keyExtractor ? [] : null;
-  }
-
-  /** Ответ подгрузки записан: изменения периода подгрузки — к списку. */
-  protected _applyJournal() {
-    this._replayOnto(0, this._args);
-    this._journal = null;
-  }
-
-  /** Подгрузка закончилась без ответа: журнал не нужен. */
-  protected _dropJournal() {
-    this._journal = null;
-  }
-
   /**
-   * Порядок элементов известен (сортировка): место вставок определяет он, а
-   * не отсечение по самой поздней найденной в ответе.
+   * Место вставок журнала. По умолчанию (ленты без известного порядка) — в
+   * начало, а найденная в ответе неповторная вставка отсекает более ранние.
    */
-  protected _knowsOrder(): boolean {
-    return false;
-  }
-
-  /**
-   * Место вставленных журналом (новые первыми) в оставшемся списке `list`;
-   * `base` — основа целиком (границы ответа). По умолчанию — в начале.
-   */
-  protected _placeInserted(
-    list: TItem[],
-    inserted: TItem[],
-    _base: readonly TItem[],
-  ): TItem[] {
-    return [...inserted, ...list];
+  protected _insertPlacement(): InsertPlacement<TItem> {
+    return {
+      cutsEarlier: true,
+      place: (list, inserted) => [...inserted, ...list],
+    };
   }
 
   /**
@@ -265,9 +272,8 @@ export abstract class BaseInfiniteHolder<
     if (!this._isDirectionalIdle() || (first && !isEqual(first.args, args))) {
       this._abortActive();
       this._first = null;
-      this._journal = null;
-      this.loadMoreStatus = RequestStatus.Idle;
-      this._onDirectionalCancel();
+      this._journal.stop();
+      this._directions.forEach(direction => direction.cancel());
     }
 
     write();
@@ -276,7 +282,7 @@ export abstract class BaseInfiniteHolder<
     // Отмена вернёт к записанному; ответ мог быть собран и до прежних событий.
     if (this._first) {
       this._first.before = this._saveList();
-      this._first.from = this._journalEnd();
+      this._first.from = this._journal.end;
     }
     this._commit(HolderStatus.Success);
   }
@@ -286,23 +292,18 @@ export abstract class BaseInfiniteHolder<
    * идущего запроса: ответ может её не содержать.
    */
   protected _logInsert(item: TItem) {
-    if (this._journal)
-      this._log(this._journalKey(item), { kind: "insert", item });
+    this._journal.recordInsert(item, this._args);
   }
 
   protected override _onLocalChange(
     prev: readonly TItem[],
     next: readonly TItem[],
   ) {
-    if (!this._journal) return;
-
-    diffItems(prev, next, this._journalKey).forEach((change, id) =>
-      this._log(id, change),
-    );
+    this._journal.recordDiff(prev, next, this._args);
   }
 
   protected override _onMissingKey(key: ItemKey, change: ItemChange<TItem>) {
-    this._log(key, change);
+    this._journal.record(key, change, this._args);
   }
 
   /** Добавление в конец без дублей по ключу (если ключ задан). */
@@ -315,15 +316,6 @@ export abstract class BaseInfiniteHolder<
     ]);
   }
 
-  /** Место в журнале для снимка, сделанного сейчас. */
-  private _journalEnd() {
-    return this._journal?.length ?? 0;
-  }
-
-  private _log(id: unknown, change: ItemChange<TItem>) {
-    this._journal?.push({ id, change, args: this._args });
-  }
-
   private _saveList(): IListState<TItem> {
     return { items: this.items, restore: this._savePaging() };
   }
@@ -333,21 +325,15 @@ export abstract class BaseInfiniteHolder<
    * `target`; счётчики сдвигаются на разницу.
    */
   private _replayOnto(from: number, target: TArgs | undefined) {
-    const entries = this._journal?.slice(from) ?? [];
-
-    if (entries.length === 0) return;
-
     const base = this.items;
-    const items = replayJournal({
+    const items = this._journal.replay(
       base,
-      entries,
-      args: target,
-      cutsEarlier: !this._knowsOrder(),
-      idOf: this._journalKey,
-      isSameArgs: isEqual,
-      place: (list, inserted, range) =>
-        this._placeInserted(list, inserted, range),
-    });
+      from,
+      target,
+      this._insertPlacement(),
+    );
+
+    if (!items) return;
 
     this._replaceItems(items);
     if (items.length !== base.length)
@@ -375,17 +361,15 @@ export abstract class BaseInfiniteHolder<
       {
         onStart: () => {
           // Журнал вытесненной подгрузки продолжается: её события — в ответ.
-          if (!this._isDirectionalIdle()) this._onDirectionalCancel();
-          this.loadMoreStatus = RequestStatus.Idle;
-          this.loadMoreError = null;
+          this._directions.forEach(direction => direction.clear());
           // Цепочка вытеснений помнит список до первой из них.
           if (this._first) this._first.args = args;
           else {
-            this._startJournal();
+            this._journal.start();
             this._first = {
               args,
               before: this._saveList(),
-              from: this._journalEnd(),
+              from: this._journal.end,
             };
           }
           first = this._first;
@@ -397,7 +381,7 @@ export abstract class BaseInfiniteHolder<
         onSettle: () => {
           this._settledParams = { args };
           this._first = null;
-          this._journal = null;
+          this._journal.stop();
         },
         onCancel: () => {
           const shown = this._settledParams?.args;
@@ -406,7 +390,7 @@ export abstract class BaseInfiniteHolder<
           this._args = shown;
           this._restoreList(first, shown);
           this._first = null;
-          this._journal = null;
+          this._journal.stop();
         },
         onError: error => {
           // Список других аргументов не показывается под новыми: без него

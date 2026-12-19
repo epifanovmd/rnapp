@@ -56,8 +56,11 @@ const save = useMutation<TValues, UserDto>({
 holder.types.ts   статусы, контракты запросов и ответов, IHolderResult
 triggers.ts       whenActive / whenOnline — источники перезапроса
 base/             BaseHolder (конвейер запроса), BaseListHolder, BaseInfiniteHolder,
-                  CombinedHolder, settle, журнал изменений (journal.ts)
+                  CombinedHolder, settle; журнал изменений: запись — ChangeJournal
+                  (change-journal.ts), перенос — replayJournal (journal.ts);
+                  DirectionalRequest — статус и ошибка подгрузки в одном направлении
 entity/ collection/ paged/ infinite/ feed/ mutation/ polling/   класс + хук
+polling/          + PollingTimer: таймер опроса с паузой при неактивном приложении
 cursor/           CursorHolder: двунаправленная лента на BaseInfiniteHolder
 react/            useQueryEffect, useHolder, useLatestCallback, createHolderContext
 ```
@@ -178,7 +181,8 @@ react/            useQueryEffect, useHolder, useLatestCallback, createHolderCont
   `navigateTo(id)` — окно вокруг элемента текущего ключа (уже видимый в окне этого
   ключа — сразу `true`; последний переход побеждает),
   `loadMore()` — старше, `loadNewer()` — новее (`hasNewer`: окно отстало), один
-  запрос за раз. Запрос — `CursorWindowQueryFn` (`{ key, before | after | around,
+  запрос за раз. У направлений свои статус и ошибка: отмена одного не трогает
+  другое, новое окно сбрасывает оба. Запрос — `CursorWindowQueryFn` (`{ key, before | after | around,
 limit }` → `{ items, hasMore, hasNewer }`), `null` — пустое окно. Окно другого
   ключа на время загрузки не показывается. `receive(item)` — событие из сокета
   (в том числе повторная доставка): известное обновляется; в диапазоне окна —

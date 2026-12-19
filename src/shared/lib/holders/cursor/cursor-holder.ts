@@ -1,12 +1,13 @@
 import { action, computed, makeObservable, observable } from "mobx";
 
 import { BaseInfiniteHolder } from "../base/base-infinite-holder";
+import { type InsertPlacement } from "../base/change-journal";
 import { canceledResult } from "../base/settle";
 import {
   type HolderError,
   type IHolderError,
   type IHolderResult,
-  RequestStatus,
+  type RequestStatus,
 } from "../holder.types";
 import {
   type CursorWindowQueryFn,
@@ -46,8 +47,6 @@ export class CursorHolder<
   TError extends IHolderError = IHolderError,
 > extends BaseInfiniteHolder<TItem, string, TError, ICursorWindow<TItem>> {
   hasNewer = false;
-  loadNewerStatus = RequestStatus.Idle;
-  loadNewerError: HolderError<TError> | null = null;
 
   readonly limit: number;
   readonly pageLimit: number;
@@ -63,6 +62,8 @@ export class CursorHolder<
   private _requestAround: string | null = null;
   /** Курсор дозагрузки старых — край окна на момент запроса. */
   private _olderCursor: string | null = null;
+  /** Подгрузка новых: `loadNewer`. */
+  private readonly _newer = this._addDirection();
 
   constructor(options: ICursorHolderOptions<TItem, TError>) {
     super(options.keyExtractor);
@@ -75,8 +76,6 @@ export class CursorHolder<
     makeObservable<this, "_hasMore">(this, {
       _hasMore: observable,
       hasNewer: observable,
-      loadNewerStatus: observable,
-      loadNewerError: observable.ref,
 
       hasMore: computed,
       isLoadingNewer: computed,
@@ -96,12 +95,20 @@ export class CursorHolder<
     return this._hasMore;
   }
 
+  get loadNewerStatus(): RequestStatus {
+    return this._newer.status;
+  }
+
+  get loadNewerError(): HolderError<TError> | null {
+    return this._newer.error;
+  }
+
   get isLoadingNewer() {
-    return this.loadNewerStatus === RequestStatus.Loading;
+    return this._newer.isLoading;
   }
 
   get isLoadNewerError() {
-    return this.loadNewerStatus === RequestStatus.Error;
+    return this._newer.isError;
   }
 
   /** Подгрузка новых доступна: окно отстало, загружено успешно, подгрузки нет. */
@@ -133,45 +140,29 @@ export class CursorHolder<
 
     let cursor: string | null = null;
 
-    return this._request<ICursorWindow<TItem>, TItem[]>(
-      signal =>
+    return this._loadDirection(this._newer, {
+      onStart: () => {
+        cursor = this.newestKey;
+      },
+      request: signal =>
         this._query({
           key,
           after: cursor ?? undefined,
           limit: this.pageLimit,
           signal,
         }),
-      {
-        onStart: () => {
-          this.loadNewerStatus = RequestStatus.Loading;
-          this.loadNewerError = null;
-          cursor = this.newestKey;
-          this._startJournal();
-        },
-        onSuccess: page => {
-          const items = page?.items ?? [];
+      apply: page => {
+        const items = page?.items ?? [];
 
-          this.hasNewer = page?.hasNewer ?? false;
-          // Без опорного ключа (окно опустело) ответ — окно целиком.
-          if (cursor === null) this._hasMore = page?.hasMore ?? false;
-          this._replaceItems(this._merge(this.items, items));
-          // Окно дошло до начала — события периода подгрузки в нём.
-          this._applyJournal();
-          this.loadNewerStatus = RequestStatus.Success;
+        this.hasNewer = page?.hasNewer ?? false;
+        // Без опорного ключа (окно опустело) ответ — окно целиком.
+        if (cursor === null) this._hasMore = page?.hasMore ?? false;
+        // Окно дошло до начала — события периода подгрузки лягут поверх.
+        this._replaceItems(this._merge(this.items, items));
 
-          return items;
-        },
-        onError: error => {
-          this._dropJournal();
-          this.loadNewerStatus = RequestStatus.Error;
-          this.loadNewerError = error;
-        },
-        onCancel: () => {
-          this._dropJournal();
-          this._onDirectionalCancel();
-        },
+        return items;
       },
-    );
+    });
   }
 
   /**
@@ -254,8 +245,6 @@ export class CursorHolder<
   protected override _onFirstStart(_isRefresh: boolean, key: string): boolean {
     this._requestAround = this._pendingAround;
     this._pendingAround = null;
-    this.loadNewerStatus = RequestStatus.Idle;
-    this.loadNewerError = null;
 
     if (this._windowKey !== key) {
       if (this.items.length > 0) this._replaceItems([]);
@@ -294,8 +283,6 @@ export class CursorHolder<
     this._windowKey = null;
     this._hasMore = false;
     this.hasNewer = false;
-    this.loadNewerStatus = RequestStatus.Idle;
-    this.loadNewerError = null;
     this._pendingAround = null;
     this._requestAround = null;
   }
@@ -313,37 +300,24 @@ export class CursorHolder<
   }
 
   /**
-   * Вставленные во время запроса — по порядку окна и только в диапазоне
-   * основы (края ответа, а не оставшихся строк: восстановленная строка края —
-   * в окне): за открытым краем они придут с подгрузкой.
+   * Вставленные во время запроса — по порядку окна (`sort`: событие в
+   * диапазоне ответа не отсекается) и только в диапазоне основы (края ответа,
+   * а не оставшихся строк: восстановленная строка края — в окне): за открытым
+   * краем они придут с подгрузкой.
    */
-  protected override _placeInserted(
-    list: TItem[],
-    inserted: TItem[],
-    base: readonly TItem[],
-  ) {
-    return this._merge(
-      list,
-      inserted.filter(item => this._isInRange(base, item)),
-    );
-  }
-
-  /** Порядок окна — `sort`: событие в диапазоне ответа не отсекается. */
-  protected override _knowsOrder() {
-    return true;
-  }
-
-  protected override _isDirectionalIdle() {
-    return !this.isLoadingMore && !this.isLoadingNewer;
+  protected override _insertPlacement(): InsertPlacement<TItem> {
+    return {
+      cutsEarlier: false,
+      place: (list, inserted, base) =>
+        this._merge(
+          list,
+          inserted.filter(item => this._isInRange(base, item)),
+        ),
+    };
   }
 
   protected override _onLoadMoreStart() {
     this._olderCursor = this.oldestKey;
-  }
-
-  /** Подгрузка новых отменена или вытеснена. */
-  protected override _onDirectionalCancel() {
-    this.loadNewerStatus = RequestStatus.Idle;
   }
 
   private _query(request: ICursorRequest) {

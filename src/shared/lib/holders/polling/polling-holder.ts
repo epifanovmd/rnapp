@@ -10,6 +10,7 @@ import {
   type IHolderError,
   type IHolderResult,
 } from "../holder.types";
+import { PollingTimer } from "./polling-timer";
 
 const DEFAULT_INTERVAL = 5000;
 
@@ -41,22 +42,18 @@ export class PollingHolder<
 > extends EntityHolder<TData, TArgs, TError> {
   isPolling = false;
 
-  readonly interval: number;
-
-  private readonly _activity?: IActivitySource;
-  private _timer: ReturnType<typeof setTimeout> | null = null;
-  private _lastFetchAt = 0;
+  private readonly _timer: PollingTimer;
   /** Аргументы текущего запуска; `null` — опрос остановлен. */
   private _poll: { args: TArgs } | null = null;
   /** Загрузка, отложенная до активации приложения. */
   private _pendingLoad = false;
-  /** Подписка на активность приложения; снимается в `stop()`. */
-  private _unsubscribeActivity: (() => void) | null = null;
 
   constructor(options?: IPollingHolderOptions<TData, TArgs, TError>) {
     super(options);
-    this.interval = options?.interval ?? DEFAULT_INTERVAL;
-    this._activity = options?.activity;
+    this._timer = new PollingTimer(
+      options?.interval ?? DEFAULT_INTERVAL,
+      options?.activity,
+    );
 
     makeObservable(this, {
       isPolling: observable,
@@ -66,6 +63,11 @@ export class PollingHolder<
       refresh: override,
       reset: override,
     });
+  }
+
+  /** Пауза между ответом и следующим запросом, мс. */
+  get interval(): number {
+    return this._timer.interval;
   }
 
   /**
@@ -83,20 +85,14 @@ export class PollingHolder<
     this.isPolling = true;
     this._poll = { args };
     this._pendingLoad = !isSameArgs;
-    this._unsubscribeActivity =
-      this._activity?.onChange(isActive => {
-        if (isActive) this._resume(args);
-        else this._clearTimer();
-      }) ?? null;
-
+    this._timer.watch(() => this._resume(args));
     this._resume(args);
   }
 
   /** Остановка опроса: расписание снимается до отмены идущего запроса. */
   stop() {
-    this._clearTimer();
-    this._unsubscribeActivity?.();
-    this._unsubscribeActivity = null;
+    this._timer.clear();
+    this._timer.unwatch();
     this._poll = null;
     this._pendingLoad = false;
     this.isPolling = false;
@@ -117,7 +113,7 @@ export class PollingHolder<
       return;
     }
 
-    if (this._pendingLoad || !this._isActive || this.isBusy) return;
+    if (this._pendingLoad || !this._timer.isActive || this.isBusy) return;
 
     this._tick(poll.args);
   }
@@ -140,20 +136,12 @@ export class PollingHolder<
     super.reset();
   }
 
-  private get _isActive() {
-    return this._activity?.isActive ?? true;
-  }
-
-  private _remaining() {
-    return Math.max(0, this.interval - (Date.now() - this._lastFetchAt));
-  }
-
   /**
    * Продолжить опрос: отложенная загрузка или следующий запрос по расписанию.
    * Идущий запрос не трогается — интервал назначится, когда холдер освободится.
    */
   private _resume(args: TArgs) {
-    if (!this._isActive) return;
+    if (!this._timer.isActive) return;
 
     if (this._pendingLoad) {
       this._pendingLoad = false;
@@ -162,14 +150,14 @@ export class PollingHolder<
       return;
     }
 
-    if (!this.isBusy) this._schedule(this._remaining(), args);
+    if (!this.isBusy) this._timer.resume(() => this._tick(args));
   }
 
   /** Любой запрос во время опроса: таймер не нужен, отложенная загрузка выполнена. */
   protected override _onRequestStart() {
     if (!this._poll) return;
 
-    this._clearTimer();
+    this._timer.clear();
     this._pendingLoad = false;
   }
 
@@ -179,28 +167,10 @@ export class PollingHolder<
 
     if (!poll) return;
 
-    this._lastFetchAt = Date.now();
-    this._schedule(this.interval, poll.args);
+    this._timer.restart(() => this._tick(poll.args));
   }
 
   private _tick(args: TArgs) {
     this._loadWith(args, true);
-  }
-
-  private _schedule(delay: number, args: TArgs) {
-    this._clearTimer();
-    if (!this._isActive) return;
-
-    this._timer = setTimeout(() => {
-      this._timer = null;
-      this._tick(args);
-    }, delay);
-  }
-
-  private _clearTimer() {
-    if (this._timer !== null) {
-      clearTimeout(this._timer);
-      this._timer = null;
-    }
   }
 }
