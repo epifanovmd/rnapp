@@ -18,6 +18,8 @@ summary: Socket.IO-транспорт — одно соединение с то�
 | `subscribeSocketRoom(socket, type, id, onRejoin?)` | вход в комнату вне React, возвращает отписку                                                                                                 |
 | `useSocketRoom(type, id, onRejoin?)`               | комната на жизнь компонента; без `id` — не входить                                                                                           |
 | `useSocketEvent(event, handler, enabled?)`         | подписка на событие сервера, обработчик всегда свежий                                                                                        |
+| `useLiveData(target, { room, enabled, on })`       | данные холдера (список или объект) по событиям сервера                                                                                       |
+| `live*`                                            | действия событий для `useLiveData`                                                                                                           |
 | `useSocketStatus`, `useIsSocketConnected`          | состояние подключения (`useSyncExternalStore`)                                                                                               |
 | `createFakeSocket`                                 | `@shared/lib/socket/testing` — фейк для тестов моделей                                                                                       |
 
@@ -39,6 +41,37 @@ summary: Socket.IO-транспорт — одно соединение с то�
   ссылкам: вход у первого подписчика, `room:unsubscribe` — после последней отписки и
   только при подключённом сокете.
 
+- `live-data.ts` + `hooks/use-live-data.ts` — данные, которые поддерживают события:
+  вход в комнату (`"roles"` — id `"all"`), действие на каждое событие, перечитывание
+  после переподключения (с комнатой — по повторному входу, без неё — по
+  переподключению сокета; первое подключение — не повод). Цель — структурный
+  контракт (`ILiveList`, `ILiveEntity`): холдеры подходят без адаптера, модуль их не
+  импортирует. Действия:
+
+  | Действие                     | Цель   | Что делает                                        |
+  | ---------------------------- | ------ | ------------------------------------------------- |
+  | `liveUpdate(keyOf)`          | список | обновить запись (не показанную решает холдер)     |
+  | `liveUpsert(keyOf)`          | список | обновить или добавить в конец                     |
+  | `liveUpdateOrRefresh(keyOf)` | список | обновить показанную, иначе перечитать (страницы)  |
+  | `livePrepend(keyOf, when?)`  | список | новая запись в начало, если подходит под фильтр   |
+  | `liveRemove(keyOf)`          | список | убрать запись                                     |
+  | `liveReplace(keyOf)`         | объект | заменить данные, если это тот же объект           |
+  | `livePatch(apply)`           | объект | точечная правка по событию                        |
+  | `liveRefresh(when?)`         | любая  | перечитать (вставка и удаление сдвигают страницы) |
+
+  ```ts
+  useLiveData(users, {
+    room: "users",
+    enabled: canView,
+    on: {
+      "user:updated": liveUpdateOrRefresh((u: UserDto) => u.id),
+      "user:deleted": liveRefresh(
+        ({ id }: { id: string }, list: ILiveList<UserDto>) => list.exists(id),
+      ),
+    },
+  });
+  ```
+
 ## Зависимости
 
 - `socket.io-client`; `@shared/config/env` (`SOCKET_BASE_URL`), `@shared/lib/app-state`,
@@ -48,6 +81,10 @@ summary: Socket.IO-транспорт — одно соединение с то�
 
 ## Gotcha
 
+- `useLiveData` перечитывает только уже загружавшиеся данные (`isIdle === false`):
+  событие не запускает первую загрузку.
+- Действия по ключу (`liveUpdate`, `liveRemove`, `livePrepend`…) требуют у холдера
+  `keyExtractor`: без него холдер бросает в обработчике события.
 - Подписки `on`/`onConnect` (и комнаты) переживают `disconnect()` и переходят на новый
   сокет — снимает их только владелец.
 - Отказ сервера (`ok: false`) или `room:revoked { type, id }` — повторные входы
