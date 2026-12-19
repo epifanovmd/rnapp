@@ -1,10 +1,15 @@
+export { Filter, type IFilterConfig } from "./filter";
 export {
-  type IFilterItemHolder,
+  type FilterOptions,
+  type FilterValues,
+  type IFilter,
   type IFilterOption,
-  type TFilterMultipleType,
-  type TFilterOptions,
-  type TFilterValueType,
+  type IOptionsSource,
 } from "./filter.types";
-export { FilterHolder, type TFilterConfig } from "./filter-holder";
-export { FiltersHolder } from "./filters-holder";
-export { ValueHolder } from "./value-holder";
+export { FilterGroup } from "./filter-group";
+export {
+  type IMultiSelectFilterConfig,
+  MultiSelectFilter,
+} from "./multi-select-filter";
+export { mapOptions } from "./options-list";
+export { type ISelectFilterConfig, SelectFilter } from "./select-filter";
