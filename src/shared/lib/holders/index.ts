@@ -74,6 +74,7 @@ export {
   KeyedMutationHolder,
   type MutationFn,
   MutationHolder,
+  type Rollback,
   useKeyedMutation,
   useMutation,
 } from "./mutation";

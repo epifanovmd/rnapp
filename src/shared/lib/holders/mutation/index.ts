@@ -8,6 +8,7 @@ export {
   type IMutationHolderOptions,
   type MutationFn,
   MutationHolder,
+  type Rollback,
 } from "./mutation-holder";
 export { useKeyedMutation } from "./use-keyed-mutation";
 export { useMutation } from "./use-mutation";

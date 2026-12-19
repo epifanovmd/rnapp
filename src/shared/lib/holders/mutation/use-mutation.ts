@@ -6,7 +6,8 @@ import { type IMutationHolderOptions, MutationHolder } from "./mutation-holder";
 
 /**
  * Мутация на жизнь компонента. Возвращает холдер: `mutate(args)` — итог
- * `{ data, error, isCanceled }` без исключений; колбэки — последнего рендера.
+ * `{ data, error, isCanceled }` без исключений; колбэки (и `optimistic`) —
+ * последнего рендера, `rollbackOnCancel` читается при создании.
  * Размонтирование вызов не отменяет: запрос на сервере уже идёт.
  */
 export const useMutation = <
@@ -26,6 +27,7 @@ export const useMutation = <
     () =>
       new MutationHolder<TArgs, TData, TError>({
         mutationFn,
+        rollbackOnCancel: options.rollbackOnCancel,
         ...latestCallbacks(optionsRef),
       }),
   );

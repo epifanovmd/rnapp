@@ -7,7 +7,10 @@ import {
 } from "./keyed-mutation-holder";
 import { latestCallbacks } from "./latest-callbacks";
 
-/** Мутация со статусом по ключу на жизнь компонента; `keyOf` читается при создании. */
+/**
+ * Мутация со статусом по ключу на жизнь компонента; `keyOf` и
+ * `rollbackOnCancel` читаются при создании.
+ */
 export const useKeyedMutation = <
   TArgs,
   TData = void,
@@ -26,6 +29,7 @@ export const useKeyedMutation = <
       new KeyedMutationHolder<TArgs, TData, TError>({
         keyOf: options.keyOf,
         mutationFn,
+        rollbackOnCancel: options.rollbackOnCancel,
         ...latestCallbacks(optionsRef),
       }),
   );

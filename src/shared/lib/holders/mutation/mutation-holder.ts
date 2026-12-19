@@ -32,6 +32,9 @@ export type MutationFn<
   context: IMutationContext,
 ) => Promise<IApiResponse<TData, TError>>;
 
+/** Откат оптимистичного изменения. */
+export type Rollback = () => void;
+
 /**
  * Колбэки мутации. Промис колбэка дожидается: статус остаётся `Loading`, пока
  * он не завершится. Исключение в колбэке — ошибка мутации. При отмене не вызываются.
@@ -41,6 +44,14 @@ export interface IMutationCallbacks<
   TData,
   TError extends IHolderError = IHolderError,
 > {
+  /**
+   * Оптимистичное изменение до запроса (синхронно в `mutate`); возвращает
+   * откат. Откат — при ошибке запроса (до `onError`) и, с `rollbackOnCancel`,
+   * при отмене (`cancel`, `reset`) до ответа; после успешного ответа не
+   * вызывается. Исключение изменения — ошибка мутации без запроса; исключение
+   * отката — ошибка мутации (в том числе отменённой).
+   */
+  optimistic?: (args: TArgs) => Rollback | void;
   /** Ответ без ошибки, в том числе пустой. */
   onSuccess?: (data: TData | null, args: TArgs) => unknown;
   onError?: (error: HolderError<TError>, args: TArgs) => unknown;
@@ -53,6 +64,12 @@ export interface IMutationHolderOptions<
   TError extends IHolderError = IHolderError,
 > extends IMutationCallbacks<TArgs, TData, TError> {
   mutationFn?: MutationFn<TArgs, TData, TError>;
+  /**
+   * Откатывать оптимистичное изменение при отмене (`cancel`, `reset`) до
+   * ответа. По умолчанию нет: результат отменённой мутации неизвестен —
+   * запрос мог дойти до сервера.
+   */
+  rollbackOnCancel?: boolean;
 }
 
 const CANCELED = { kind: "canceled" } as const;
@@ -159,7 +176,25 @@ export class MutationHolder<
 
   /** Вызов `mutationFn` с колбэками; данные — в `data`. */
   mutate(args: TArgs): Promise<IHolderResult<TData, TError>> {
-    const { mutationFn } = this._options;
+    const { mutationFn, optimistic, rollbackOnCancel } = this._options;
+    /** Откат ещё возможен: ответа об успехе не было. */
+    let rollback: Rollback | void;
+
+    /** Откат; исключение отката — ошибка мутации. */
+    const undo = (): HolderError<TError> | null => {
+      const pending = rollback;
+
+      rollback = undefined;
+      if (!pending) return null;
+
+      try {
+        runInAction(pending);
+
+        return null;
+      } catch (e) {
+        return toHolderError(e);
+      }
+    };
 
     this.variables = args;
 
@@ -169,10 +204,26 @@ export class MutationHolder<
           throw new Error("[MutationHolder] mutationFn is not configured.");
         }
 
-        return mutationFn(args, context);
+        rollback = optimistic?.(args);
+
+        // Успешный ответ подтверждает изменение сразу: отмена после него не откатит.
+        return mutationFn(args, context).then(response => {
+          if (!response.error) rollback = undefined;
+
+          return response;
+        });
       },
-      (outcome, signal) => this._runCallbacks(outcome, args, signal),
+      (outcome, signal) => {
+        const failure = outcome.kind === "error" ? undo() : null;
+
+        return this._runCallbacks(
+          failure ? { kind: "error", error: failure } : outcome,
+          args,
+          signal,
+        );
+      },
       data => data,
+      () => (rollbackOnCancel ? undo() : null),
     );
   }
 
@@ -224,6 +275,8 @@ export class MutationHolder<
       signal: AbortSignal,
     ) => Promise<Settled<TResult, TError>>,
     toData?: (data: TResult | null) => TData | null,
+    /** Вызов отменён; ошибка — отмена не удалась, итог вызова — она. */
+    onCanceled?: () => HolderError<TError> | null,
   ): Promise<IHolderResult<TResult, TError>> {
     const call: ICall = { controller: new AbortController(), seq: ++this._seq };
     const isLatest = () => this._latest === call;
@@ -250,16 +303,24 @@ export class MutationHolder<
 
     this._calls.delete(call);
 
+    let result: IHolderResult<TResult, TError>;
+
     if (aborted || outcome.kind === "canceled") {
-      if (isLatest()) {
-        this._latest = null;
-        runInAction(() => this._restoreSettled());
+      const failure = onCanceled?.();
+
+      if (!failure) {
+        if (isLatest()) {
+          this._latest = null;
+          runInAction(() => this._restoreSettled());
+        }
+
+        return canceledResult();
       }
 
-      return canceledResult();
+      result = { data: null, error: failure, isCanceled: false };
+    } else {
+      result = toResult(outcome);
     }
-
-    const result = toResult(outcome);
 
     runInAction(() => {
       if (!result.error && toData && call.seq > this._dataSeq) {
