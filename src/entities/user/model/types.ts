@@ -1,16 +1,15 @@
-import {
-  IProfileUpdateRequestDto,
-  KnownRole,
-  PrivacySettingsDto,
-  ProfileDto,
-  UpdatePrivacySettingsBody,
-  UserDto,
-} from "@shared/api/gen/main/model";
 import { createInjectDecorator, SupportInitialize } from "@shared/lib/di";
 import type { IHolderError, IHolderResult } from "@shared/lib/holders";
 import { ApiError, ApiResponse } from "@shared/lib/http";
 
 import type { AccessScope, Permission } from "../lib/permissions";
+import type {
+  IAccount,
+  IPrivacySettings,
+  IProfile,
+  KnownRole,
+  ProfilePatch,
+} from "./account";
 import { ProfileModel } from "./profile-model";
 import { UserModel } from "./user-model";
 
@@ -22,7 +21,7 @@ export const IUserStore = createInjectDecorator<IUserStore>("IUserStore");
  * аутентификации (вход/2FA/сессия) живёт в `IAuthStore`.
  */
 export interface IUserStore {
-  readonly user: UserDto | null;
+  readonly user: IAccount | null;
   /** User-центричная view-модель (имя, инициалы, даты, permissions). */
   readonly model: UserModel | null;
   readonly profile: ProfileModel | null;
@@ -32,7 +31,9 @@ export interface IUserStore {
   readonly directPermissions: Permission[];
   /** superadmin bypass (роль KnownRole.admin) */
   readonly isAdmin: boolean;
-  readonly privacy: PrivacySettingsDto | null;
+  /** Настройки приватности уже запрашивались: их стоит перечитать после разрыва. */
+  readonly hasLoadedPrivacy: boolean;
+  readonly privacy: IPrivacySettings | null;
   /** Ошибка последней загрузки настроек приватности. */
   readonly privacyError: IHolderError | null;
   readonly error: string | undefined;
@@ -58,40 +59,38 @@ export interface IUserStore {
   hasRole(role: KnownRole): boolean;
 
   /** Мгновенно положить пользователя без запроса (например, из ответа login). */
-  seed(user: UserDto): void;
+  seed(user: IAccount): void;
   /** Точечно обновить поля текущего пользователя (например, из socket-события). */
-  patchUser(patch: Partial<UserDto>): void;
+  patchUser(patch: Partial<IAccount>): void;
   /** Точечно обновить профиль текущего пользователя. */
-  patchProfile(patch: Partial<ProfileDto>): void;
+  patchProfile(patch: Partial<IProfile>): void;
   /** Точечно обновить privacy-настройки (например, из socket-события). */
-  patchPrivacy(settings: PrivacySettingsDto): void;
+  patchPrivacy(settings: IPrivacySettings): void;
 
   /**
    * Загрузить текущего пользователя с сервера. Если данные уже есть —
    * обновляет их «тихо» (не сбрасывая видимое состояние).
    */
-  load(): Promise<IHolderResult<UserDto>>;
+  load(): Promise<IHolderResult<IAccount>>;
   /** Принудительное фоновое обновление. */
-  refresh(): Promise<IHolderResult<UserDto>>;
-  updateProfile(
-    data: IProfileUpdateRequestDto,
-  ): Promise<ApiResponse<ProfileDto, ApiError>>;
+  refresh(): Promise<IHolderResult<IAccount>>;
+  updateProfile(data: ProfilePatch): Promise<ApiResponse<IProfile, ApiError>>;
 
   loadPrivacy(): Promise<void>;
   /** Сохранить настройки приватности; ошибку показывает потребитель (`notifyApiError`). */
   updatePrivacy(
-    data: UpdatePrivacySettingsBody,
-  ): Promise<ApiResponse<PrivacySettingsDto, ApiError>>;
-  setUsername(username: string): Promise<ApiResponse<UserDto, ApiError>>;
+    data: Partial<IPrivacySettings>,
+  ): Promise<ApiResponse<IPrivacySettings, ApiError>>;
+  setUsername(username: string): Promise<ApiResponse<IAccount, ApiError>>;
   /** Смена пароля; остальные сессии сервер завершает. */
   changePassword(
     currentPassword: string,
     newPassword: string,
   ): Promise<ApiResponse<void, ApiError>>;
   /** Запросить смену email: код уходит на новый адрес. */
-  requestEmailChange(email: string): Promise<ApiResponse<UserDto, ApiError>>;
+  requestEmailChange(email: string): Promise<ApiResponse<IAccount, ApiError>>;
   /** Подтвердить смену email кодом из письма на новый адрес. */
-  confirmEmailChange(code: string): Promise<ApiResponse<UserDto, ApiError>>;
+  confirmEmailChange(code: string): Promise<ApiResponse<IAccount, ApiError>>;
   /** Код подтверждения текущего email уходит на этот email. */
   requestVerifyEmail(): Promise<ApiResponse<void, ApiError>>;
   verifyEmail(code: string): Promise<ApiResponse<void, ApiError>>;

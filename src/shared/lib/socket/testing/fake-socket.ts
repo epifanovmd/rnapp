@@ -1,3 +1,4 @@
+import { createSocketProtocol } from "../contract";
 import type { ISocketTransport } from "../transport";
 
 type Handler = (...args: unknown[]) => void;
@@ -26,6 +27,8 @@ export const createFakeSocket = (): IFakeSocket => {
   const emitted: IFakeSocket["emitted"] = [];
 
   const socket: IFakeSocket = {
+    protocol: createSocketProtocol({ url: "" }),
+    setSubscriptionFailure: () => {},
     state: { status: "connected", error: null },
     initialize: () => () => undefined,
     connect: async () => undefined,

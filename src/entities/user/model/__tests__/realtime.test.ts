@@ -67,7 +67,7 @@ describe("UserRealtime — переподключение", () => {
     const dispose = new UserRealtime(
       new UserSocketService(socket),
       userStore as never,
-      {} as never,
+      { sessionsHolder: { isIdle: true } } as never,
     ).initialize();
 
     return { socket, userStore, dispose };
@@ -97,7 +97,7 @@ describe("UserRealtime — переподключение", () => {
     expect(userStore.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("вход в профиль без ответа повторяется; отказ сервера — без перечитывания", async () => {
+  it("вход в профиль без ответа повторяется; при отказе перечитываем права", async () => {
     jest.useFakeTimers();
 
     const { socket, userStore } = create("connecting");
@@ -124,7 +124,7 @@ describe("UserRealtime — переподключение", () => {
     };
     socket.reconnect();
     await jest.advanceTimersByTimeAsync(0);
-    expect(userStore.refresh).toHaveBeenCalledTimes(1);
+    expect(userStore.refresh).toHaveBeenCalledTimes(2);
 
     jest.useRealTimers();
   });

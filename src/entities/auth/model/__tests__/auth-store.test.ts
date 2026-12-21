@@ -1,14 +1,14 @@
-import type { IMainApi } from "@shared/api";
 import { HttpError } from "@shared/lib/http";
 import type { ITokenSession } from "@shared/lib/session";
 
 import { AuthStore } from "../store";
-import { AuthStatus } from "../types";
+import { AuthStatus, type IAuthApi } from "../types";
 
-const createStore = (api: Partial<IMainApi>) =>
+const createStore = (api: Partial<IAuthApi>) =>
   new AuthStore(
-    api as IMainApi,
+    api as IAuthApi,
     {
+      generation: 0,
       onSessionExpired: jest.fn(),
       onTokenChange: jest.fn(() => () => undefined),
       setTokens: jest.fn(),
@@ -34,6 +34,10 @@ const createSession = () => {
 
   return {
     emit,
+    generation: 0,
+    get accessToken() {
+      return accessToken;
+    },
     setTokens: jest.fn((tokens: { accessToken: string }) =>
       emit(tokens.accessToken),
     ),
@@ -49,10 +53,10 @@ const createSession = () => {
   };
 };
 
-const setup = (api: Partial<IMainApi> = {}) => {
+const setup = (api: Partial<IAuthApi> = {}) => {
   const session = createSession();
   const store = new AuthStore(
-    api as IMainApi,
+    api as IAuthApi,
     session as unknown as ITokenSession,
   );
 
@@ -64,7 +68,7 @@ describe("AuthStore.signUp", () => {
     const error = new HttpError({ status: 409, message: "Email уже занят" });
     const store = createStore({
       signUp: jest.fn().mockResolvedValue({ data: null, error }),
-    } as Partial<IMainApi>);
+    } as Partial<IAuthApi>);
 
     const res = await store.signUp({ email: "a@b.c", password: "secret1" });
 
@@ -81,7 +85,7 @@ describe("AuthStore.signIn", () => {
     });
     const store = createStore({
       signIn: jest.fn().mockResolvedValue({ data: null, error }),
-    } as Partial<IMainApi>);
+    } as Partial<IAuthApi>);
 
     const res = await store.signIn({ login: "a@b.c", password: "wrong" });
 
@@ -100,7 +104,7 @@ describe("AuthStore.signIn", () => {
         error: null,
       }),
       verify2FA: jest.fn().mockResolvedValue({ data: null, error }),
-    } as Partial<IMainApi>);
+    } as Partial<IAuthApi>);
 
     await store.signIn({ login: "a@b.c", password: "secret1" });
 
@@ -109,7 +113,7 @@ describe("AuthStore.signIn", () => {
 });
 
 describe("AuthStore.logout", () => {
-  it("завершает сессию на сервере без тоста, затем выходит локально", async () => {
+  it("завершает сессию на сервере без тоста реквизитами уходящей сессии", async () => {
     const calls: string[] = [];
     const signOut = jest.fn(async () => {
       calls.push("server");
@@ -118,17 +122,17 @@ describe("AuthStore.logout", () => {
     });
     const { store, session } = setup({
       signOut,
-    } as unknown as Partial<IMainApi>);
+    } as unknown as Partial<IAuthApi>);
 
     session.clear.mockImplementation(() => {
       calls.push("local");
       session.emit("");
     });
-    await store.restore(TOKENS);
+    store.beginExternalSignIn()(TOKENS);
 
     await store.logout();
 
-    expect(signOut).toHaveBeenCalledWith({ notifyErrors: false });
+    expect(signOut).toHaveBeenCalledWith("a");
     expect(calls).toEqual(["server", "local"]);
     expect(store.status).toBe(AuthStatus.Unauthenticated);
   });
@@ -139,9 +143,9 @@ describe("AuthStore.logout", () => {
     }));
     const { store, session } = setup({
       signOut,
-    } as unknown as Partial<IMainApi>);
+    } as unknown as Partial<IAuthApi>);
 
-    await store.restore(TOKENS);
+    store.beginExternalSignIn()(TOKENS);
     await store.logout();
 
     expect(session.clear).toHaveBeenCalledTimes(1);
@@ -172,7 +176,7 @@ describe("AuthStore — токен пришёл вне вызовов стора
       signIn: jest.fn().mockResolvedValue({
         data: { require2FA: true, twoFactorToken: "t" },
       }),
-    } as Partial<IMainApi>);
+    } as Partial<IAuthApi>);
 
     await store.signIn({ login: "a@b.c", password: "secret1" });
     session.emit("other");
@@ -189,7 +193,7 @@ describe("AuthStore — токен пришёл вне вызовов стора
             resolve = r;
           }),
       ),
-    } as unknown as Partial<IMainApi>);
+    } as unknown as Partial<IAuthApi>);
 
     const pending = store.signIn({ login: "a@b.c", password: "wrong" });
 
@@ -200,5 +204,34 @@ describe("AuthStore — токен пришёл вне вызовов стора
     await pending;
 
     expect(store.status).toBe(AuthStatus.Unauthenticated);
+  });
+});
+
+describe("AuthStore — граница попытки входа", () => {
+  it("выход отменяет незавершённый вход", async () => {
+    const { store } = setup({
+      signIn: async () => ({ data: { tokens: TOKENS } }),
+    } as unknown as Partial<IAuthApi>);
+    const pending = store.signIn({} as never);
+
+    store.signOut();
+    await pending;
+    expect(store.isAuthenticated).toBe(false);
+  });
+
+  it("отмена попытки лишает биометрию права входа", () => {
+    const { store } = setup();
+    const accept = store.beginExternalSignIn();
+
+    store.cancelAttempt();
+    expect(accept(TOKENS)).toBe(false);
+    expect(store.isAuthenticated).toBe(false);
+  });
+
+  it("одновременные restore делят одно восстановление", async () => {
+    const { store, session } = setup();
+
+    await Promise.all([store.restore(), store.restore()]);
+    expect(session.restoreSession).toHaveBeenCalledTimes(1);
   });
 });

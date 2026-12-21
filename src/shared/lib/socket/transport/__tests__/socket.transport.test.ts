@@ -282,7 +282,7 @@ describe("SocketTransport: обновление токена по соедине
     expect(env.io.connectCalls).toBe(2);
   });
 
-  it("без ответа на auth:refresh соединение не трогается", async () => {
+  it("без ответа на auth:refresh новый handshake", async () => {
     const env = createEnvironment();
 
     env.transport.initialize();
@@ -290,7 +290,7 @@ describe("SocketTransport: обновление токена по соедине
     env.changeToken("next");
     await tick(10_000);
 
-    expect(env.io.connectCalls).toBe(1);
+    expect(env.io.connectCalls).toBe(2);
     expect(env.provider.refreshToken).not.toHaveBeenCalled();
   });
 });

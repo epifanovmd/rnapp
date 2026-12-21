@@ -236,3 +236,55 @@ describe("bearerAuth", () => {
     expect(source.refreshToken).not.toHaveBeenCalled();
   });
 });
+
+it.each([200, 401])(
+  "отменяет POST после замены сессии, статус %i",
+  async status => {
+    const owner = new AbortController();
+    const source = Object.assign(createTokenSource(), {
+      sessionSignal: owner.signal,
+    });
+    const transport = createFakeTransport(() => {
+      owner.abort();
+      source.token = "B";
+      if (status === 401) throw new HttpError({ status });
+
+      return ok("A");
+    });
+    const result = await createTestClient(transport, {
+      middlewares: [bearerAuth(source)],
+    }).request({ url: "/change", method: "POST" });
+
+    expect(result.error?.isCanceled).toBe(true);
+    expect(transport.calls).toHaveLength(1);
+  },
+);
+
+it("отменяет ожидание общего refresh до ответа на него", async () => {
+  const source = createTokenSource();
+
+  source.ensureFreshToken.mockImplementation(() => new Promise(() => {}));
+  const transport = createFakeTransport(() => ok(1));
+  const pending = createTestClient(transport, {
+    middlewares: [bearerAuth(source)],
+  }).request({ url: "/wait" });
+
+  pending.cancel();
+  const canceled = await Promise.race([
+    pending.then(r => r.error?.isCanceled),
+    new Promise(resolve => setTimeout(() => resolve(false), 30)),
+  ]);
+
+  expect(canceled).toBe(true);
+  expect(transport.calls).toHaveLength(0);
+});
+
+it("не воспроизводит произвольную запись без разрешения", async () => {
+  const transport = unauthorizedOnce();
+  const response = await createTestClient(transport, {
+    middlewares: [bearerAuth(createTokenSource())],
+  }).request({ url: "/orders", method: "POST" });
+
+  expect(response.error?.status).toBe(401);
+  expect(transport.calls).toHaveLength(1);
+});

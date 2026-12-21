@@ -1,3 +1,4 @@
+import type { ISocketProtocol } from "../contract";
 import { type AppSocket } from "./socket.transport.types";
 
 /**
@@ -8,6 +9,7 @@ import { type AppSocket } from "./socket.transport.types";
 export const probeConnection = (
   socket: AppSocket,
   timeoutMs: number,
+  protocol: ISocketProtocol,
 ): Promise<boolean> =>
   new Promise(resolve => {
     const onPong = () => {
@@ -15,10 +17,10 @@ export const probeConnection = (
       resolve(true);
     };
     const timer = setTimeout(() => {
-      socket.off("pong", onPong);
+      socket.off(protocol.pong, onPong);
       resolve(false);
     }, timeoutMs);
 
-    socket.once("pong", onPong);
-    socket.emit("ping", { ts: Date.now() });
+    socket.once(protocol.pong, onPong);
+    socket.emit(protocol.ping, { ts: Date.now() });
   });

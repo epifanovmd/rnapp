@@ -29,7 +29,8 @@ summary: Вход по Face ID / Touch ID / отпечатку — регист�
 - `isEnabled` — регистрация того же `user.id`; `canSignIn` — датчик + регистрация любого
   пользователя.
 - Вход: датчик → ключ есть → `generateNonce` (`auth: false`) → `sign` → `verifySignature`
-  (`auth: false`) → `IAuthStore.restore(tokens)`. Пропускается, если уже идёт вход (`isBusy`)
+  (`auth: false`) → приём токенов функцией из `IAuthStore.beginExternalSignIn()` (попытка
+  начинается до `generateNonce`: выход или другой вход её отменяют). Пропускается, если уже идёт вход (`isBusy`)
   или вход паролем (`authStore.isLoading`).
 - Включение: `confirmPresence` → `createKey` → `registerBiometric`; провал регистрации забывает
   ключ (новый уже заменил прежний).

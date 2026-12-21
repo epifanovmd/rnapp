@@ -5,7 +5,6 @@ import {
   HttpClient,
   HttpTransport,
   notifyErrors,
-  queryRace,
 } from "@shared/lib/http";
 
 import type { ApiClientDeps } from "../api.types";
@@ -13,10 +12,7 @@ import { deviceHeaders } from "./main-device";
 
 export const MAIN_HTTP_TIMEOUT = 2 * 60 * 1000;
 
-/**
- * Клиент основного бэкенда. `queryRace` нужен, потому что экраны
- * перезапрашивают одни эндпоинты и старый ответ не должен перетереть новый.
- */
+/** Вытеснение запросов принадлежит конкретному холдеру. */
 export const createMainHttpClient = (
   deps: ApiClientDeps,
   transport?: HttpTransport,
@@ -33,8 +29,9 @@ export const createMainHttpClient = (
       },
       middlewares: [
         notifyErrors(deps.notifications),
-        queryRace(),
-        bearerAuth(deps.session),
+        bearerAuth(deps.session, {
+          canReplay: code => code === "AUTH_PRIVILEGES_CHANGED",
+        }),
       ],
     },
     transport,

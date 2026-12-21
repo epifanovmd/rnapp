@@ -1,6 +1,7 @@
 import { createInjectDecorator } from "@shared/lib/di";
 
 export interface ITokenProvider {
+  readonly sessionSignal?: AbortSignal;
   readonly accessToken: string;
 
   /** Обновить, если токена нет или срок на исходе; вызывается перед каждым handshake. */

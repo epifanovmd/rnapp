@@ -1,14 +1,30 @@
 import { createInjectDecorator, type SupportInitialize } from "@shared/lib/di";
-import { type Socket as SocketIO } from "socket.io-client";
+
+import type { ISocketProtocol } from "../contract";
 
 export type SocketEventHandler = (...args: any[]) => void;
 export type SocketEventsMap = Record<string, SocketEventHandler>;
-export type AppSocket = SocketIO<SocketEventsMap, SocketEventsMap>;
+export interface AppSocket {
+  readonly active: boolean;
+  readonly connected: boolean;
+  readonly io: {
+    on(event: "reconnect_attempt", handler: () => void): unknown;
+    off(event: "reconnect_attempt", handler: () => void): unknown;
+  };
+  on(event: string, handler: SocketEventHandler): unknown;
+  once(event: string, handler: SocketEventHandler): unknown;
+  off(event: string, handler: SocketEventHandler): unknown;
+  emit(event: string, ...args: unknown[]): unknown;
+  connect(): unknown;
+  disconnect(): unknown;
+  removeAllListeners(): unknown;
+}
 
 export type SocketConnectionStatus =
   "idle" | "connecting" | "connected" | "disconnected" | "error";
 
 export interface SocketTransportState {
+  degraded?: boolean;
   status: SocketConnectionStatus;
   error: Error | null;
 }
@@ -24,7 +40,9 @@ export const ISocketTransport =
   createInjectDecorator<ISocketTransport>("ISocketTransport");
 
 export interface ISocketTransport extends SupportInitialize {
+  readonly protocol: ISocketProtocol;
   readonly state: SocketTransportState;
+  setSubscriptionFailure(key: string, failed: boolean): void;
 
   initialize(): () => void;
   connect(): Promise<void>;

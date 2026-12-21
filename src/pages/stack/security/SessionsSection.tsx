@@ -59,7 +59,7 @@ export const SessionsSection: FC = observer(() => {
                 size={"small"}
                 variant={"danger"}
                 appearance={"ghost"}
-                disabled={sessionStore.terminateMutation.isLoading}
+                disabled={sessionStore.terminateMutation.isLoading(session.id)}
                 onPress={() => sessionStore.terminateSession(session.id)}
               >
                 {"Завершить"}

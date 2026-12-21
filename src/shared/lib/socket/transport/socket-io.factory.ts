@@ -1,7 +1,7 @@
-import { SOCKET_BASE_URL } from "@shared/config/env";
 import { injectable } from "inversify";
 import { connect } from "socket.io-client";
 
+import { ISocketProtocol } from "../contract";
 import { type AppSocket } from "./socket.transport.types";
 import {
   type ISocketFactory,
@@ -15,8 +15,9 @@ import {
  */
 @injectable()
 export class SocketIoFactory implements ISocketFactory {
+  constructor(@ISocketProtocol() private _protocol: ISocketProtocol) {}
   create({ auth }: ISocketFactoryOptions): AppSocket {
-    return connect(SOCKET_BASE_URL, {
+    return connect(this._protocol.url, {
       withCredentials: true,
       autoConnect: false,
       reconnection: true,

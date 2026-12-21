@@ -33,7 +33,7 @@ export interface ITokenStorage {
   subscribe?(listener: (tokens: TokenPair | null) => void): () => void;
 }
 
-/** Как бэкенд обновляет токены. Реджект означает конец сессии. */
+/** Функция обмена. Решение об отказе принимает isSessionRejected. */
 export type RefreshHandler = (refreshToken: string) => Promise<TokenGrant>;
 
 export interface TokenSessionConfig {
@@ -49,6 +49,8 @@ export interface TokenSessionConfig {
    * вкладки ротировали бы один refresh-токен и одна из них вылетела бы.
    */
   lockName?: string;
+  /** Активность, пробуждение и блокировка платформы. По умолчанию — web. */
+  platform?: ISessionPlatform;
   /**
    * Ошибка refresh означает, что сессии больше нет (например, 401). Остальные
    * — временные (нет сети, 5xx): токены сохраняются, обновление повторяется.
@@ -57,11 +59,27 @@ export interface TokenSessionConfig {
   isSessionRejected?: (error: unknown) => boolean;
 }
 
+/** Зависимости сессии от среды выполнения: ядро не обращается к DOM напрямую. */
+export interface ISessionPlatform {
+  /** Приложение на экране: в фоне таймер не обновляет токен. */
+  isActive(): boolean;
+  /** Возврат в приложение или появление сети; возвращает отписку. */
+  onWake(listener: () => void): () => void;
+  /** Выполнить `task` под блокировкой `name`, общей для вкладок. */
+  withLock(name: string, task: () => Promise<void>): Promise<void>;
+}
+
 /**
  * Сессия бэкенда. `ITokenSource` из `lib/http` не наследуется намеренно: слой
  * не зависит от транспорта, совпадение формы проверяется в точке соединения.
  */
 export interface ITokenSession {
+  /** Когда истечёт access-токен, мс. */
+  readonly expiresAt?: number;
+  /** Отменяется при смене владельца сессии (вход, выход, другой аккаунт). */
+  readonly sessionSignal: AbortSignal;
+  /** Номер владельца: растёт при входе, выходе и замене; ротация его не меняет. */
+  readonly generation: number;
   /** Текущий access-токен; пустая строка, если сессии нет. */
   readonly accessToken: string;
   readonly tokens: TokenPair;
@@ -106,13 +124,17 @@ export const toTokenPair = (
 ): TokenPair => {
   const { accessToken, refreshToken, expiresIn, sessionId } = grant;
 
-  if (expiresIn === undefined) {
+  if (
+    expiresIn === undefined ||
+    !Number.isFinite(expiresIn) ||
+    expiresIn <= 0
+  ) {
     return sessionId === undefined
       ? { accessToken, refreshToken }
       : { accessToken, refreshToken, sessionId };
   }
 
-  const lead = Math.min(bufferSeconds, expiresIn / 2);
+  const lead = Math.min(Math.max(0, bufferSeconds), expiresIn / 2);
 
   return {
     accessToken,

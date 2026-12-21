@@ -67,17 +67,36 @@ export class HttpClient implements IHttpClient {
       controller.abort(cancelReason);
     };
 
+    let normalized: HttpRequest<TBody>;
+
+    try {
+      normalized = this._normalizeRequest(request, options);
+    } catch (error) {
+      return toCancelable(
+        Promise.reject(toApiError(error, toRequestInfo(request))),
+        cancel,
+      );
+    }
     const unlinkSignal = linkExternalSignal(options.signal, cancel);
 
     const ctx: RequestContext<TBody> = {
-      request: this._normalizeRequest(request, options),
+      request: normalized,
       options,
       signal: controller.signal,
       state: {},
       cancel,
     };
 
-    const promise = this._handler(ctx as RequestContext)
+    const aborted = new Promise<never>((_, reject) => {
+      const abort = () => reject(new CanceledError(cancelReason));
+
+      if (controller.signal.aborted) abort();
+      else controller.signal.addEventListener("abort", abort, { once: true });
+    });
+    const promise = Promise.race([
+      this._handler(ctx as RequestContext),
+      aborted,
+    ])
       .then(
         response => response as HttpResponse<TData>,
         (error: unknown) => {

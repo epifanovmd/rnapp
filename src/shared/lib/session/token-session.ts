@@ -1,6 +1,7 @@
 import {
   DEFAULT_REFRESH_BUFFER_SECONDS,
   EMPTY_TOKENS,
+  ISessionPlatform,
   ITokenSession,
   ITokenStorage,
   TokenGrant,
@@ -9,19 +10,25 @@ import {
   toTokenPair,
 } from "./session.types";
 import { MemoryTokenStorage } from "./storage/memory-token-storage";
+import { webSessionPlatform } from "./web-session-platform";
 
 /** Предел `setTimeout` (~24,8 суток): большее значение сработало бы сразу. */
 const MAX_TIMER_DELAY = 2 ** 31 - 1;
 
-/** Пауза перед повтором после временной ошибки refresh. */
+/** Пауза перед первым повтором после временной ошибки refresh. */
 const TRANSIENT_RETRY_MS = 10_000;
+
+/** Потолок паузы между повторами. */
+const MAX_RETRY_MS = 60_000;
+
+/** Пауза перед повтором: удвоение от попытки к попытке и разброс до −20 %. */
+const retryDelay = (attempt: number, random = Math.random()): number =>
+  Math.min(MAX_RETRY_MS, TRANSIENT_RETRY_MS * 2 ** attempt) *
+  (0.8 + random * 0.2);
 
 const noop = () => {};
 
 const rejectAll = () => true;
-
-const isPageHidden = () =>
-  typeof document !== "undefined" && document.visibilityState === "hidden";
 
 const hasSession = (tokens: TokenPair) =>
   !!(tokens.accessToken || tokens.refreshToken);
@@ -43,9 +50,15 @@ export class TokenSession implements ITokenSession {
   private _tokens: TokenPair = EMPTY_TOKENS;
   private _refreshing: Promise<void> | null = null;
   private _timer: ReturnType<typeof setTimeout> | undefined;
-  /** Растёт при каждом завершении сессии: устаревший ответ refresh отбрасывается. */
+  /** Вход, замена владельца и выход меняют поколение. Ротация сохраняет его. */
   private _generation = 0;
-
+  /** Отменяется при смене владельца сессии: запросы старого владельца гаснут. */
+  private _owner = new AbortController();
+  private _disposed = false;
+  /** Номер повтора после временной ошибки; 0 — сбоев нет. */
+  private _retry = 0;
+  private readonly _platform: ISessionPlatform;
+  private readonly _unsubscribeWake: (() => void) | undefined;
   private readonly _storage: ITokenStorage;
   private readonly _bufferSeconds: number;
   private readonly _autoRefresh: boolean;
@@ -54,19 +67,31 @@ export class TokenSession implements ITokenSession {
   private readonly _unsubscribeStorage: (() => void) | undefined;
 
   constructor(private readonly _config: TokenSessionConfig) {
+    this._platform = _config.platform ?? webSessionPlatform;
     this._storage = _config.storage ?? new MemoryTokenStorage();
     this._bufferSeconds =
       _config.refreshBufferSeconds ?? DEFAULT_REFRESH_BUFFER_SECONDS;
     this._autoRefresh = _config.autoRefresh ?? true;
-    this._tokens = this._storage.read() ?? EMPTY_TOKENS;
+    this._tokens = this._read();
     this._unsubscribeStorage = this._storage.subscribe?.(tokens =>
       this._adoptExternal(tokens),
     );
 
-    if (this._autoRefresh && typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this._onWake);
-      window.addEventListener("online", this._onWake);
-    }
+    this._unsubscribeWake = this._autoRefresh
+      ? this._platform.onWake(this._onWake)
+      : undefined;
+  }
+
+  get generation(): number {
+    return this._generation;
+  }
+
+  get sessionSignal(): AbortSignal {
+    return this._owner.signal;
+  }
+
+  get expiresAt(): number | undefined {
+    return this._tokens.expiresAt;
   }
 
   get accessToken(): string {
@@ -86,20 +111,20 @@ export class TokenSession implements ITokenSession {
   }
 
   setTokens(grant: TokenGrant): void {
-    const tokens = toTokenPair(grant, Date.now(), this._bufferSeconds);
-
-    this._storage.write(tokens);
-    this._applyTokens(tokens);
+    if (this._disposed) return;
+    this._replaceOwner();
+    this._save(grant);
   }
 
   clear(): void {
-    this._generation++;
+    if (this._disposed) return;
+    this._replaceOwner();
     this._storage.clear();
     this._applyTokens(EMPTY_TOKENS);
   }
 
   async restoreSession(): Promise<boolean> {
-    this._applyTokens(this._storage.read() ?? EMPTY_TOKENS);
+    this._applyTokens(this._read());
 
     if (!this._tokens.refreshToken) return false;
 
@@ -140,16 +165,47 @@ export class TokenSession implements ITokenSession {
   }
 
   dispose(): void {
+    this._disposed = true;
+    this._generation++;
+    this._owner.abort();
     this._unsubscribeStorage?.();
+    this._unsubscribeWake?.();
     clearTimeout(this._timer);
-
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this._onWake);
-      window.removeEventListener("online", this._onWake);
-    }
   }
 
-  /** Access-токена нет или пора обновить заранее. */
+  private _read(): TokenPair {
+    return this._storage.read() ?? EMPTY_TOKENS;
+  }
+
+  /** В общем хранилище всё ещё `token`; иначе принять запись другой вкладки. */
+  private _isCurrent(token: string): boolean {
+    const latest = this._read();
+
+    if (latest.refreshToken === token) return true;
+    this._adoptExternal(latest);
+
+    return false;
+  }
+
+  /** Новый владелец: старое поколение теряет общий refresh и повторы. */
+  private _replaceOwner(): void {
+    const previous = this._owner;
+
+    this._owner = new AbortController();
+    this._generation++;
+    this._refreshing = null;
+    this._retry = 0;
+    previous.abort();
+  }
+
+  private _save(grant: TokenGrant): void {
+    const tokens = toTokenPair(grant, Date.now(), this._bufferSeconds);
+
+    this._retry = 0;
+    this._storage.write(tokens);
+    this._applyTokens(tokens);
+  }
+
   private _needsRefresh(): boolean {
     const { accessToken, refreshToken, refreshAt } = this._tokens;
 
@@ -161,9 +217,13 @@ export class TokenSession implements ITokenSession {
 
   /** Вкладку вернули или сеть появилась: таймер мог пропустить свой срок. */
   private readonly _onWake = (): void => {
-    if (isPageHidden()) return;
+    if (!this._platform.isActive()) return;
 
-    this.ensureFreshToken().catch(noop);
+    const pending = this._retry
+      ? this._forceRefresh()
+      : this.ensureFreshToken();
+
+    pending.catch(noop);
   };
 
   private _schedule(): void {
@@ -182,7 +242,10 @@ export class TokenSession implements ITokenSession {
     this._timer = setTimeout(() => {
       // Скрытая вкладка не обновляет: токен ей пришлёт видимая, а сама она
       // проверит срок, когда её откроют.
-      if (!isPageHidden()) this.ensureFreshToken().catch(noop);
+      if (this._platform.isActive()) {
+        if (!this._needsRefresh()) this._schedule();
+        else this.ensureFreshToken().catch(noop);
+      }
     }, delay);
   }
 
@@ -192,8 +255,8 @@ export class TokenSession implements ITokenSession {
 
     clearTimeout(this._timer);
     this._timer = setTimeout(() => {
-      if (!isPageHidden()) this.ensureFreshToken().catch(noop);
-    }, TRANSIENT_RETRY_MS);
+      if (this._platform.isActive()) this._forceRefresh().catch(noop);
+    }, retryDelay(this._retry++));
   }
 
   /**
@@ -204,8 +267,14 @@ export class TokenSession implements ITokenSession {
     const next = tokens ?? EMPTY_TOKENS;
     const had = hasSession(this._tokens);
 
-    if (!hasSession(next)) this._generation++;
-    this._applyTokens(next);
+    // Без полной пары той же сессии нельзя доказать, что владелец прежний.
+    if (
+      !next.accessToken ||
+      !next.sessionId ||
+      next.sessionId !== this.sessionId
+    )
+      this._replaceOwner();
+    this._applyTokens(next, true);
 
     if (had && !hasSession(next)) this._notifyExpired();
   }
@@ -214,37 +283,38 @@ export class TokenSession implements ITokenSession {
     this._expiredListeners.forEach(listener => listener());
   }
 
-  private _applyTokens(tokens: TokenPair): void {
+  private _applyTokens(tokens: TokenPair, external = false): void {
     const changed = tokens.accessToken !== this._tokens.accessToken;
 
     this._tokens = tokens;
     this._schedule();
 
-    if (changed) {
-      this._tokenListeners.forEach(listener => listener(tokens.accessToken));
+    if (changed || external) {
+      Array.from(this._tokenListeners).forEach(listener =>
+        listener(tokens.accessToken),
+      );
     }
   }
 
   private _forceRefresh(): Promise<void> {
-    if (!this._refreshing) {
-      const startedWith = this._tokens.refreshToken;
+    if (this._disposed) return Promise.reject(new Error("Session disposed"));
+    if (this._refreshing) return this._refreshing;
+    const generation = this._generation;
+    const startedWith = this._tokens.refreshToken;
+    const task = () =>
+      generation === this._generation
+        ? this._doRefresh(startedWith)
+        : Promise.resolve();
+    const name = this._config.lockName;
+    const pending = (
+      name ? this._platform.withLock(name, task) : task()
+    ).finally(() => {
+      if (this._refreshing === pending) this._refreshing = null;
+    });
 
-      this._refreshing = this._withLock(() =>
-        this._doRefresh(startedWith),
-      ).finally(() => {
-        this._refreshing = null;
-      });
-    }
+    if (generation === this._generation) this._refreshing = pending;
 
-    return this._refreshing;
-  }
-
-  private _withLock(task: () => Promise<void>): Promise<void> {
-    const { lockName } = this._config;
-    const locks =
-      typeof navigator === "undefined" ? undefined : navigator.locks;
-
-    return lockName && locks ? locks.request<void>(lockName, task) : task();
+    return pending;
   }
 
   private async _doRefresh(startedWith: string): Promise<void> {
@@ -258,8 +328,23 @@ export class TokenSession implements ITokenSession {
     }
 
     // Хранилище общее для вкладок: в нём самый свежий refresh-токен.
-    const refreshToken =
-      this._storage.read()?.refreshToken || this._tokens.refreshToken;
+    const latest = this._read();
+    const { refreshToken } = latest;
+
+    // Другая вкладка вышла, событие ещё не дошло.
+    if (!refreshToken && startedWith) {
+      this._adoptExternal(null);
+
+      return;
+    }
+
+    // Другая вкладка уже обменяла токен.
+    if (refreshToken !== startedWith && this._tokens.accessToken) {
+      const hasKnownOwner = !!this.sessionId;
+
+      this._adoptExternal(latest);
+      if (hasKnownOwner || !latest.accessToken) return;
+    }
 
     // Обновлять нечем: это не конец сессии, а её отсутствие.
     if (!refreshToken) {
@@ -268,6 +353,7 @@ export class TokenSession implements ITokenSession {
     }
 
     const generation = this._generation;
+    const origin = this._tokens.refreshToken;
 
     try {
       const grant = await this._config.refresh(refreshToken);
@@ -275,9 +361,25 @@ export class TokenSession implements ITokenSession {
       // Пока шёл запрос, сессию закрыли: ответ уже не нужен.
       if (generation !== this._generation) return;
 
-      this.setTokens(grant);
+      if (
+        this._tokens.refreshToken !== origin ||
+        !this._isCurrent(refreshToken)
+      )
+        return;
+      if (
+        grant.sessionId &&
+        this.sessionId &&
+        grant.sessionId !== this.sessionId
+      )
+        this._replaceOwner();
+      this._save(grant);
     } catch (error) {
-      if (generation !== this._generation) throw error;
+      if (
+        generation !== this._generation ||
+        this._tokens.refreshToken !== origin ||
+        !this._isCurrent(refreshToken)
+      )
+        throw error;
 
       if ((this._config.isSessionRejected ?? rejectAll)(error)) {
         this.clear();

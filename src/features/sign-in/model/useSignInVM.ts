@@ -3,7 +3,7 @@ import { GITHUB_CLIENT_ID, GITHUB_REDIRECT_URI } from "@shared/config/env";
 import { notifyApiError } from "@shared/lib/http";
 import { INotificationService } from "@shared/lib/notifications";
 import { useZodForm } from "@shared/ui";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Linking } from "react-native";
 
 import { signInFormValidationSchema, TSignInSubmit } from "./validation";
@@ -12,6 +12,9 @@ import { signInFormValidationSchema, TSignInSubmit } from "./validation";
 export const useSignInVM = () => {
   const authStore = IAuthStore.useInstance();
   const notifications = INotificationService.useInstance();
+
+  // Ушли с экрана — незавершённый вход или 2FA не должны завершиться без него.
+  useEffect(() => () => authStore.cancelAttempt(), [authStore]);
 
   const form = useZodForm(signInFormValidationSchema, {
     defaultValues: {

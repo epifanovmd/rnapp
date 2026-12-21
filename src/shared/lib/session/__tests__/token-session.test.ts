@@ -540,3 +540,41 @@ describe("совместимость контрактов", () => {
     expect(source.accessToken).toBe(asSession.accessToken);
   });
 });
+
+it.each(["success", "failure"])(
+  "не применяет поздний refresh A к B (%s)",
+  async mode => {
+    let finish!: () => void;
+    const session = new TokenSession({
+      refresh: () =>
+        new Promise((resolve, reject) => {
+          finish = () =>
+            mode === "success"
+              ? resolve(pair("old"))
+              : reject(new Error("expired"));
+        }),
+    });
+
+    session.setTokens(pair("A"));
+    const pending = session.refreshToken();
+
+    session.setTokens(pair("B"));
+    finish();
+    await pending.catch(() => undefined);
+    expect(session.tokens).toEqual(pair("B"));
+    session.dispose();
+  },
+);
+
+it("не воскрешает удалённый в другой вкладке refresh до доставки события", async () => {
+  const storage = new MemoryTokenStorage();
+  const { session } = createSession({ storage });
+
+  session.setTokens(pair("A"));
+  const pending = session.refreshToken();
+
+  storage.clear();
+  await pending;
+  expect(storage.read()).toBeNull();
+  expect(session.isAuthorized).toBe(false);
+});

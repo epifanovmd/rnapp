@@ -32,13 +32,12 @@ export class AppDataStore implements IAppDataStore {
 
     return [
       reaction(
-        () => this._authStore.isAuthenticated,
-        isAuthenticated => {
-          if (isAuthenticated) {
-            this._startSession(socketDisposers);
-          } else {
-            this._endSession(socketDisposers);
-          }
+        // Смена поколения при входе — новая сессия, даже если вход не прерывался.
+        () =>
+          this._authStore.isAuthenticated ? this._authStore.generation : null,
+        (current, previous) => {
+          if (previous !== null) this._endSession(socketDisposers);
+          if (current !== null) this._startSession(socketDisposers);
         },
       ),
       () => this._stopRealtime(socketDisposers),

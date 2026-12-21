@@ -10,6 +10,7 @@ jest.mock("@entities/auth", () => ({
       isLoading: false,
       isTwoFactorRequired: false,
       signIn: jest.fn(),
+      cancelAttempt: jest.fn(),
       verify2FA: jest.fn(),
     }),
   },

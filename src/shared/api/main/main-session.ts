@@ -8,6 +8,7 @@ import {
 import type { IStorageService } from "@shared/lib/storage";
 
 import type { IMainAuthApi } from "./main-auth.api";
+import { mainTokensSchema } from "./main-tokens";
 
 /** DI-токен сессии основного бэкенда; её же получает сокет. */
 export const IMainSession =
@@ -18,9 +19,9 @@ const REFRESH_TOKEN_KEY = "app:refresh_token";
 /** Запас до истечения access-токена, при котором пора обновляться. */
 const REFRESH_BUFFER_SECONDS = 60;
 
-/** Сессии нет, только если бэкенд ответил 4xx; сеть, таймаут, 5xx и 429 — временные. */
+/** Сессии нет, только если бэкенд отклонил учётные данные; сеть, таймаут, 5xx и 429 — временные. */
 const isSessionRejected = (error: unknown): boolean =>
-  error instanceof HttpError && error.status < 500 && error.status !== 429;
+  error instanceof HttpError && [400, 401, 403].includes(error.status);
 
 /**
  * Сессия основного бэкенда: refresh-токен переживает перезапуск, access живёт
@@ -40,6 +41,11 @@ export const createMainSession = (
 
       if (error) throw error;
 
-      return data;
+      const tokens = mainTokensSchema.safeParse(data);
+
+      if (!tokens.success)
+        throw new Error("Некорректный ответ обновления сессии");
+
+      return tokens.data;
     },
   });

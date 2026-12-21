@@ -1,4 +1,4 @@
-import { type ITokenProvider } from "../contract";
+import { type ISocketProtocol, type ITokenProvider } from "../contract";
 import { type SocketAuthProvider } from "./socket-factory";
 
 /** Ответ сервера на `auth:refresh`. */
@@ -29,10 +29,22 @@ export class SocketAuth {
   private readonly _channel: IAuthChannel;
   /** Сервер отверг токен: ждём принудительно обновлённый. */
   private _isRecovering = false;
+  /** Номер соединения: ответы на обновление прежнего не применяются. */
+  private _version = 0;
 
-  constructor(channel: IAuthChannel, provider?: ITokenProvider) {
+  constructor(
+    channel: IAuthChannel,
+    private readonly _protocol: ISocketProtocol,
+    provider?: ITokenProvider,
+  ) {
     this._channel = channel;
     this._provider = provider;
+  }
+
+  /** Соединение сменилось: незавершённые обновления токена недействительны. */
+  reset() {
+    this._version++;
+    this._isRecovering = false;
   }
 
   /** Токен по соединению не принят — новый handshake с повторами транспорта. */
@@ -51,13 +63,15 @@ export class SocketAuth {
       return;
     }
 
+    const version = this._version;
+
     provider
       .ensureFreshToken()
       .catch(noop)
       .then(() => {
         const token = provider.accessToken;
 
-        cb(token ? { token } : {});
+        if (version === this._version) cb(this._protocol.handshake(token));
       });
   };
 
@@ -72,10 +86,14 @@ export class SocketAuth {
 
     if (!provider) return;
 
+    const version = this._version;
+
     provider
       .ensureFreshToken()
       .catch(noop)
-      .then(() => this.sendToken(provider.accessToken));
+      .then(() => {
+        if (version === this._version) this.sendToken(provider.accessToken);
+      });
   };
 
   /** Перед новой попыткой подключения после отказа сервера. */
@@ -87,13 +105,20 @@ export class SocketAuth {
   readonly sendToken = (token: string): void => {
     if (!token || !this._channel.isConnected()) return;
 
+    const version = ++this._version;
+
     this._channel
-      .emitWithAck<ISocketAuthRefreshAck | undefined>("auth:refresh", {
-        accessToken: token,
-      })
-      .then(ack => this._onRefreshAck(ack, token))
-      // Нет ответа — соединение рвётся: новый handshake возьмёт свежий токен.
-      .catch(noop);
+      .emitWithAck(this._protocol.refresh, this._protocol.refreshPayload(token))
+      .then(
+        ack => {
+          if (version === this._version)
+            this._onRefreshAck({ ok: this._protocol.accepted(ack) }, token);
+        },
+        () => {
+          if (version === this._version && this._channel.isConnected())
+            this._recover();
+        },
+      );
   };
 
   private readonly _onRefreshAck = (
@@ -117,10 +142,18 @@ export class SocketAuth {
     // Обновлённый токен уйдёт через `onTokenChange`. Не обновился или остался
     // прежним (его уже обновила другая вкладка) — новый handshake.
     this._isRecovering = true;
-    provider.refreshToken().then(() => {
-      if (this._isRecovering && provider.accessToken === rejected) {
-        this._recover();
-      }
-    }, this._recover);
+    const version = this._version;
+
+    provider.refreshToken().then(
+      () => {
+        if (version !== this._version) return;
+        if (this._isRecovering && provider.accessToken === rejected) {
+          this._recover();
+        }
+      },
+      () => {
+        if (version === this._version) this._recover();
+      },
+    );
   };
 }

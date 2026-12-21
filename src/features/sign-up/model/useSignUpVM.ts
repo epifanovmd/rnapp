@@ -2,7 +2,7 @@ import { IAuthStore } from "@entities/auth";
 import { notifyApiError } from "@shared/lib/http";
 import { INotificationService } from "@shared/lib/notifications";
 import { useZodForm } from "@shared/ui";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { toSignUpRequest } from "./sign-up-request";
 import { signUpFormValidationSchema, TSignUpSubmit } from "./validation";
@@ -11,6 +11,9 @@ import { signUpFormValidationSchema, TSignUpSubmit } from "./validation";
 export const useSignUpVM = () => {
   const authStore = IAuthStore.useInstance();
   const notifications = INotificationService.useInstance();
+
+  // Ушли с экрана — незавершённая регистрация не должна завершиться без него.
+  useEffect(() => () => authStore.cancelAttempt(), [authStore]);
 
   const form = useZodForm(signUpFormValidationSchema, {
     defaultValues: {

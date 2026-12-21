@@ -24,13 +24,15 @@ summary: Конкретные бэкенды поверх shared/lib/http — о
 - Каждый бэкенд регистрируется в `api.module.ts` одной четвёркой:
   auth-API → сессия → HTTP-клиент → API.
 - Фабрика клиента принимает `ApiClientDeps` и сама выбирает стек middleware:
-  `main` — `notifyErrors → queryRace → bearerAuth`, `dummyjson` — `notifyErrors → retry →
+  `main` — `notifyErrors → bearerAuth` (вытеснение чтений — у холдеров), `dummyjson` — `notifyErrors → retry →
 bearerAuth`.
 - Auth-API (refresh, login) ходит по отдельному клиенту без `bearerAuth` и тостов —
   иначе 401 самого обновления ушёл бы в новое обновление.
 - `main`: `orval.config.ts` → `gen/main/`; сгенерированные функции зовут `mainMutator`,
   тот резолвит `IMainHttpClient` из DI в момент вызова. Сессия — `PersistentTokenStorage`
-  (ключ `app:refresh_token`), запас 60 с; конец сессии — только HTTP 4xx, кроме 429.
+  (ключ `app:refresh_token`), запас 60 с; конец сессии — только 400/401/403; ответ обновления проверяется `mainTokensSchema`.
+  Публичные auth-пути `mainMutator` шлёт без bearer. Протокол сокета — `main/realtime/main-socket.ts`
+  (`ISocketProtocol`).
   Все запросы несут `X-Device-Name`/`X-Device-Type` (`main-device.ts`).
 - `dummyjson` — рукописные `BaseApi`, сессия в памяти, только реакция на 401 (бэкенд не
   отдаёт срок). URL — константа в слайсе, а не `config/env`.

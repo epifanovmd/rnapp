@@ -1,5 +1,3 @@
-import { KnownRole } from "@shared/api/gen/main/model";
-
 /** Право — строка `домен:действие`, wildcard `домен:*` или полный доступ `*`. */
 export type Permission = string;
 
@@ -51,13 +49,13 @@ export const hasPermission = (
 };
 
 /** Возвращает true, если пользователь имеет роль admin (superadmin bypass). */
-export const isAdminRole = (roles: readonly KnownRole[]): boolean => {
-  return roles.includes(KnownRole.admin);
+export const isAdminRole = (roles: readonly string[]): boolean => {
+  return roles.includes("admin");
 };
 
 /** Проверяет доступ: admin bypass ИЛИ конкретное право. */
 export const canAccess = (
-  roles: readonly KnownRole[],
+  roles: readonly string[],
   userPerms: readonly Permission[],
   required: Permission,
 ): boolean => {
@@ -69,7 +67,7 @@ export const canAccess = (
  * `own` — только `<право>:own`; `null` — права нет.
  */
 export const resolveScope = (
-  roles: readonly KnownRole[],
+  roles: readonly string[],
   userPerms: readonly Permission[],
   permission: Permission,
 ): AccessScope | null => {

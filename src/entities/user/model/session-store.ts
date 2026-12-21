@@ -1,13 +1,15 @@
-import { IMainApi } from "@shared/api";
-import type { SessionDto } from "@shared/api/gen/main/model";
 import { IAuthSessionGuard } from "@shared/lib/contracts";
-import { CollectionHolder, MutationHolder } from "@shared/lib/holders";
+import { CollectionHolder, KeyedMutationHolder } from "@shared/lib/holders";
 import { createModelMapper } from "@shared/lib/models";
 import { injectable } from "inversify";
 import { action, makeAutoObservable } from "mobx";
 
 import { SessionModel } from "./session-model";
-import { ISessionStore } from "./session-types";
+import {
+  type IDeviceSession,
+  ISessionsApi,
+  ISessionStore,
+} from "./session-types";
 
 /** Сервер отдаёт сессии страницами; у пользователя их немного — хватает одной. */
 const SESSIONS_LIMIT = 100;
@@ -17,21 +19,24 @@ const ALL_SESSIONS = "all";
 
 @injectable()
 export class SessionStore implements ISessionStore {
-  public sessionsHolder = new CollectionHolder<SessionDto>({
+  /** Растёт при `reset`: итог команды прежнего пользователя не применяется. */
+  private _generation = 0;
+  public sessionsHolder = new CollectionHolder<IDeviceSession>({
     keyExtractor: s => s.id,
   });
-  public terminateMutation = new MutationHolder<string, void>({
+  public terminateMutation = new KeyedMutationHolder<string, void>({
+    keyOf: id => id,
     mutationFn: (id, { signal }) => this._api.terminateSession(id, { signal }),
     onSuccess: (_, id) => this.sessionsHolder.removeItem(id),
   });
 
-  private _toModels = createModelMapper<SessionDto, SessionModel>(
+  private _toModels = createModelMapper<IDeviceSession, SessionModel>(
     s => s.id,
     s => new SessionModel(s),
   );
 
   constructor(
-    @IMainApi() private _api: IMainApi,
+    @ISessionsApi() private _api: ISessionsApi,
     @IAuthSessionGuard() private _authGuard: IAuthSessionGuard,
   ) {
     makeAutoObservable(
@@ -66,18 +71,20 @@ export class SessionStore implements ISessionStore {
   }
 
   async terminateOtherSessions() {
+    const generation = this._generation;
     const res = await this._api.terminateOtherSessions();
 
-    if (!res.error) await this.load();
+    if (!res.error && generation === this._generation) await this.load();
 
     return res;
   }
 
-  handleNewSession(session: SessionDto) {
+  handleNewSession(session: IDeviceSession) {
     this.sessionsHolder.appendIfNotExists(session.id, session);
   }
 
   reset() {
+    this._generation++;
     this.sessionsHolder.reset();
     this.terminateMutation.reset();
   }

@@ -48,7 +48,8 @@ hooks/                useAppBootstrap, useAppNavigationTheme, useIsSignedIn/useI
   если сессии нет, `biometricStore.signIn({ auto: true })`. Сбой шага не оставляет приложение под splash
   (тест `hooks/__tests__/use-app-bootstrap.test.ts`).
 - **AppDataStore** (`initialize` в `useEffect` компонента `App`): реакция на
-  `IAuthStore.isAuthenticated`; уже авторизован — старт сразу.
+  `IAuthStore.isAuthenticated` и `generation`: новое поколение — конец прежней сессии и старт
+  новой; уже авторизован — старт сразу.
   - вход: `userStore.load()`, `ISocketTransport.initialize()`, realtime user/file/audit;
   - выход: отписка и `reset()` user, sessions, file, audit — следующий вход может быть другим
     человеком;

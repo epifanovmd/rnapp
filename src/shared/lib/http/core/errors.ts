@@ -187,7 +187,7 @@ export const toApiError = (
 /** Метод и полный URL запроса для поля `request` у ошибки. */
 export const toRequestInfo = (request: HttpRequest): ApiRequestInfo => ({
   method: (request.method ?? "GET").toUpperCase(),
-  url: `${request.baseUrl ?? ""}${request.url}`,
+  url: `${request.baseUrl ?? ""}${request.url}`.split(/[?#]/, 1)[0],
 });
 
 const ERROR_MESSAGE_FIELDS = ["message", "reason", "error", "detail"] as const;

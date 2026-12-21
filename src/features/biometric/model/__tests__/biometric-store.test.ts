@@ -84,9 +84,11 @@ const setup = ({
     storage.setItem(BIOMETRIC_STORAGE_KEY, JSON.stringify(ENROLLMENT));
   }
 
+  const acceptTokens = jest.fn(() => true);
   const authStore = {
     isLoading: authLoading,
-    restore: jest.fn().mockResolvedValue(undefined),
+    acceptTokens,
+    beginExternalSignIn: jest.fn(() => acceptTokens),
   };
   const notifications = createNotifications();
   const nativeDevice = createDevice(device);
@@ -201,7 +203,7 @@ describe("BiometricStore.signIn", () => {
       { ...ENROLLMENT, nonce: "n1", signature: "sig" },
       { auth: false },
     );
-    expect(authStore.restore).toHaveBeenCalledWith(TOKENS);
+    expect(authStore.acceptTokens).toHaveBeenCalledWith(TOKENS);
   });
 
   it("сетевая ошибка verify — регистрация остаётся, тоста «отключена» нет", async () => {
@@ -248,7 +250,7 @@ describe("BiometricStore.signIn", () => {
 
     await store.signIn();
 
-    expect(authStore.restore).not.toHaveBeenCalled();
+    expect(authStore.acceptTokens).not.toHaveBeenCalled();
     expect(notifications.error).toHaveBeenCalledWith(
       "Не удалось подтвердить вход по Face ID",
     );

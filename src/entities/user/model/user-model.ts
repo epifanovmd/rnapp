@@ -1,4 +1,3 @@
-import { KnownRole, UserDto } from "@shared/api/gen/main/model";
 import { DataModelBase } from "@shared/lib/models";
 import { DateModel } from "@shared/lib/models/date";
 import { formatFullName, formatInitials } from "@shared/lib/utils";
@@ -10,15 +9,16 @@ import {
   isAdminRole,
   type Permission,
 } from "../lib/permissions";
+import type { IAccount, KnownRole } from "./account";
 
-export class UserModel extends DataModelBase<UserDto> {
+export class UserModel extends DataModelBase<IAccount> {
   public readonly createdAtDate = new DateModel(() => this.data.createdAt);
   public readonly updatedAtDate = new DateModel(() => this.data.updatedAt);
   public readonly lastOnlineDate = new DateModel(
     () => this.data.profile?.lastOnline,
   );
 
-  constructor(data: LambdaValue<UserDto>) {
+  constructor(data: LambdaValue<IAccount>) {
     super(data);
     makeObservable(this, {
       displayName: computed,
@@ -97,7 +97,7 @@ export class UserModel extends DataModelBase<UserDto> {
 
   /** Отображаемое имя первой роли */
   get roleLabel() {
-    return this.data.roles[0]?.name ?? KnownRole.user;
+    return this.data.roles[0]?.name ?? "user";
   }
 
   get formattedCreatedAt() {

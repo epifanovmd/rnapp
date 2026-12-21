@@ -93,7 +93,7 @@ summary: Socket.IO-транспорт — одно соединение с то�
 
 ## Зависимости
 
-- `socket.io-client`; `@shared/config/env` (`SOCKET_BASE_URL`), `@shared/lib/app-state`,
+- `socket.io-client`; `@shared/lib/app-state`,
   `@shared/lib/network`, `@shared/lib/di`, `@shared/lib/hooks`, `@shared/lib/utils`.
 - Потребители: `entities/user`, `entities/file`, `entities/audit` (realtime),
   `shared/lib/live`, `app`.
@@ -123,3 +123,5 @@ summary: Socket.IO-транспорт — одно соединение с то�
   `jest.mock("@react-native-community/netinfo")`; транспорт в тестах получает фейковую
   `ISocketFactory` (`transport/__tests__/io-test-utils.ts`), мок `socket.io-client` не
   нужен.
+- `onResync` перечитывает данные после отложенного подтверждения входа, в том числе первого. Комната ждёт ответ 5 секунд и повторяет вход до двух раз. При исчерпании попыток обновляется снимок и выставляется признак сбоя подписки. Отказ в доступе прекращает повторы.
+- `ISocketProtocol` задаёт адрес, handshake, события, проверку ответа и классификацию ошибок; `createSocketProtocol({ url, ...отличия })` собирает его с типовыми событиями. При потере соединения ожидания подтверждений отменяются. Таймаут передачи нового токена вызывает переподключение.

@@ -23,7 +23,7 @@ jest.mock("@shared/lib/socket", () => ({
 }));
 
 const create = (isAuthenticated = false) => {
-  const auth = observable({ isAuthenticated });
+  const auth = observable({ isAuthenticated, generation: 0 });
   const realtime = { initialize: jest.fn(() => jest.fn()) };
   const userStore = { load: jest.fn(), reset: jest.fn() };
   const sessionStore = { reset: jest.fn() };

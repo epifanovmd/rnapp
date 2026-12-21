@@ -31,20 +31,30 @@ export class UserSocketService implements IUserSocketService {
 
     disposers.add(() => {
       isActive = false;
+      this._transport.setSubscriptionFailure("profile", false);
     });
 
     if (handlers.onProfileUpdated) {
       const { onResync } = handlers;
 
-      if (this._transport.state.status === "connected") this._joinProfile();
+      let version = 0;
+      const join = () => {
+        const request = ++version;
+        const active = () => isActive && request === version;
 
+        this._joinProfile(active).then(joined => {
+          if (!active()) return;
+          this._transport.setSubscriptionFailure("profile", !joined);
+          onResync?.();
+        });
+      };
+
+      if (this._transport.state.status === "connected") join();
       disposers.add(
-        // События профиля доходят только после подтверждения входа.
-        this._transport.onConnect(() => {
-          this._joinProfile().then(isJoined => {
-            if (isJoined && isActive) onResync?.();
-          });
+        this._transport.onDisconnect(() => {
+          version++;
         }),
+        this._transport.onConnect(join),
         this._transport.on("profile:updated", handlers.onProfileUpdated),
       );
     } else if (handlers.onResync) {
@@ -114,9 +124,10 @@ export class UserSocketService implements IUserSocketService {
   }
 
   /** Вход в комнату профиля; без ответа — повтор, пока соединение живо. */
-  private async _joinProfile(): Promise<boolean> {
+  private async _joinProfile(active: () => boolean): Promise<boolean> {
     for (let attempt = 0; attempt < PROFILE_JOIN_ATTEMPTS; attempt++) {
-      if (this._transport.state.status !== "connected") return false;
+      if (!active() || this._transport.state.status !== "connected")
+        return false;
 
       try {
         const ack = await this._transport.emitWithAck<{ ok: boolean }>(

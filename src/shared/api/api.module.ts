@@ -2,7 +2,7 @@
 import type { IInjectDecorator } from "@shared/lib/di";
 import { INotificationService } from "@shared/lib/notifications/notification.types";
 import type { ITokenSession } from "@shared/lib/session";
-import { ITokenProvider } from "@shared/lib/socket/contract";
+import { ISocketProtocol, ITokenProvider } from "@shared/lib/socket/contract";
 import { IStorageService } from "@shared/lib/storage";
 import { ContainerModule, ResolutionContext } from "inversify";
 
@@ -27,6 +27,7 @@ import {
   IMainHttpClient,
   IMainSession,
 } from "./main";
+import { mainSocket } from "./main/realtime/main-socket";
 
 /** Зависимости фабрики клиента: сессия своя, уведомления общие. */
 const clientDeps = (
@@ -73,5 +74,6 @@ export const apiModule = new ContainerModule(({ bind }) => {
     .inSingletonScope();
 
   // Сокет берёт токен из той же сессии, что и HTTP основного бэкенда.
+  bind(ISocketProtocol.Tid).toConstantValue(mainSocket);
   bind(ITokenProvider.Tid).toService(IMainSession.Tid);
 });

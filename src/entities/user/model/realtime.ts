@@ -20,7 +20,8 @@ export class UserRealtime implements IUserRealtime {
         if (profile.userId !== this._userStore.user?.id) return;
         this._userStore.refresh().then();
       },
-      onUsernameChanged: ({ username }) => {
+      onUsernameChanged: ({ username, userId }) => {
+        if (userId !== this._userStore.user?.id) return;
         this._userStore.patchUser({ username });
       },
       onEmailVerified: ({ verified }) => {
@@ -42,6 +43,10 @@ export class UserRealtime implements IUserRealtime {
         this._sessionStore.handleSessionTerminated(sessionId);
       },
       onResync: () => {
+        if (this._userStore.hasLoadedPrivacy) this._userStore.loadPrivacy();
+        // Перечитываем только уже открытые разделы.
+        if (!this._sessionStore.sessionsHolder.isIdle)
+          this._sessionStore.load();
         this._userStore.refresh().then();
       },
     });

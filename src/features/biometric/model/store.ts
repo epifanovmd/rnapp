@@ -204,6 +204,8 @@ export class BiometricStore implements IBiometricStore {
       return;
     }
 
+    // Попытка входа начинается до запросов: выход или другой вход её отменят.
+    const accept = this._authStore.beginExternalSignIn();
     const nonceRes = await this._api.generateNonce(current, { auth: false });
 
     if (nonceRes.error) {
@@ -247,7 +249,7 @@ export class BiometricStore implements IBiometricStore {
       return;
     }
 
-    await this._authStore.restore(verifyRes.data.tokens);
+    accept(verifyRes.data.tokens);
   }
 
   private async _enable(userId: string) {

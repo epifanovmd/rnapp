@@ -175,3 +175,31 @@ describe("subscribeSocketRoom", () => {
     ).toHaveLength(3);
   });
 });
+
+it("пропавшее подтверждение повторяется, поздний отказ не отключает комнату", () => {
+  jest.useFakeTimers();
+  try {
+    const socket = createFakeSocket();
+    const acks: Array<(response: { ok: boolean }) => void> = [];
+
+    socket.emit = (_, ...args) => {
+      const ack = args.at(-1);
+
+      if (typeof ack === "function") acks.push(value => ack(value));
+    };
+    const sync = jest.fn();
+    const leave = subscribeSocketRoom(socket, "users", "all", sync);
+
+    jest.advanceTimersByTime(5000);
+    expect(acks).toHaveLength(2);
+    acks[1]({ ok: true });
+    acks[0]({ ok: false });
+    socket.reconnect();
+    expect(acks).toHaveLength(3);
+    expect(sync).toHaveBeenCalledTimes(1);
+    leave();
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});

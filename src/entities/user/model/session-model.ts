@@ -1,17 +1,18 @@
-import { SessionDto } from "@shared/api/gen/main/model";
 import { DataModelBase } from "@shared/lib/models";
 import { DateModel } from "@shared/lib/models/date";
 import { describeUserAgent } from "@shared/lib/utils";
 import { LambdaValue } from "@shared/lib/utils/lambda-value";
 import { computed, makeObservable } from "mobx";
 
-export class SessionModel extends DataModelBase<SessionDto> {
+import type { IDeviceSession } from "./session-types";
+
+export class SessionModel extends DataModelBase<IDeviceSession> {
   public readonly lastActiveAtDate = new DateModel(
     () => this.data.lastActiveAt,
   );
   public readonly createdAtDate = new DateModel(() => this.data.createdAt);
 
-  constructor(data: LambdaValue<SessionDto>) {
+  constructor(data: LambdaValue<IDeviceSession>) {
     super(data);
     makeObservable(this, {
       deviceName: computed,

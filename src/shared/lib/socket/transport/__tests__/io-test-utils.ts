@@ -2,6 +2,7 @@ import type { IAppStateService } from "@shared/lib/app-state";
 import type { INetworkStatusService } from "@shared/lib/network";
 
 import type { ITokenProvider } from "../../contract";
+import { createSocketProtocol } from "../../contract";
 import { SocketTransport } from "../socket.transport";
 import type { AppSocket } from "../socket.transport.types";
 import type { ISocketFactory, SocketAuthProvider } from "../socket-factory";
@@ -185,6 +186,7 @@ export const createEnvironment = (config?: Partial<ISocketTransportConfig>) => {
     factory,
     appState,
     network,
+    createSocketProtocol({ url: "" }),
     config,
     provider,
   );

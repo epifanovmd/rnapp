@@ -2,7 +2,7 @@ import { IAppStateService } from "@shared/lib/app-state";
 import { INetworkStatusService } from "@shared/lib/network";
 import { injectable } from "inversify";
 
-import { ITokenProvider } from "../contract";
+import { ISocketProtocol, ITokenProvider } from "../contract";
 import { probeConnection } from "./connection-probe";
 import { EmitQueue } from "./emit-queue";
 import { PersistentListeners } from "./persistent-listeners";
@@ -44,6 +44,12 @@ interface IPendingConnect {
  */
 @injectable()
 export class SocketTransport implements ISocketTransport {
+  /** Номер соединения: колбэки прежнего после разрыва не применяются. */
+  private _connection = 0;
+  /** Отмена ожидающих ack: разрыв отклоняет их сразу, не дожидаясь таймаута. */
+  private _acks = new Set<() => void>();
+  /** Подписки, вход в которые сервер не подтвердил: данные могут устареть. */
+  private _failedSubscriptions = new Set<string>();
   private _socket: AppSocket | null = null;
   private _isManualDisconnect = false;
   /** Отключён в фоне: не переподключаться до возвращения приложения. */
@@ -75,9 +81,10 @@ export class SocketTransport implements ISocketTransport {
     @ISocketFactory() private _factory: ISocketFactory,
     @IAppStateService() private _appState: IAppStateService,
     @INetworkStatusService() private _network: INetworkStatusService,
+    @ISocketProtocol() readonly protocol: ISocketProtocol,
     @ISocketTransportConfig({ optional: true })
     config?: Partial<ISocketTransportConfig>,
-    @ITokenProvider({ optional: true }) tokenProvider?: ITokenProvider,
+    @ITokenProvider({ optional: true }) private _tokenProvider?: ITokenProvider,
   ) {
     this._config = { ...DEFAULT_SOCKET_TRANSPORT_CONFIG, ...config };
     this._auth = new SocketAuth(
@@ -86,7 +93,8 @@ export class SocketTransport implements ISocketTransport {
         emitWithAck: (event, data) => this.emitWithAck(event, data),
         restart: () => this._restart(),
       },
-      tokenProvider,
+      protocol,
+      _tokenProvider,
     );
   }
 
@@ -94,9 +102,19 @@ export class SocketTransport implements ISocketTransport {
     return this._state;
   }
 
+  setSubscriptionFailure(key: string, failed: boolean) {
+    if (failed) this._failedSubscriptions.add(key);
+    else this._failedSubscriptions.delete(key);
+
+    const degraded = this._failedSubscriptions.size > 0;
+
+    if (degraded !== !!this._state.degraded) this._setState({ degraded });
+  }
+
   initialize(): () => void {
     if (this._initializeDisposers) return this._initializeDisposers;
 
+    const owner = this._tokenProvider?.sessionSignal;
     const disposeToken = this._auth.watch();
     const disposeAppActive = this._appState.onChange(this._onAppActiveChange);
     const disposeNetworkOnline = this._network.onOnline(this._onWake);
@@ -104,6 +122,8 @@ export class SocketTransport implements ISocketTransport {
     this.connect().catch(noop);
 
     const disposers = () => {
+      if (this._initializeDisposers !== disposers) return;
+      owner?.removeEventListener("abort", disposers);
       disposeToken();
       disposeAppActive();
       disposeNetworkOnline();
@@ -112,6 +132,7 @@ export class SocketTransport implements ISocketTransport {
     };
 
     this._initializeDisposers = disposers;
+    owner?.addEventListener("abort", disposers, { once: true });
 
     return disposers;
   }
@@ -164,7 +185,10 @@ export class SocketTransport implements ISocketTransport {
     this._cancelSuspend();
     this._reconnect.reset();
     this._emitQueue.clear();
+    this._failedSubscriptions.clear();
+    this._setState({ degraded: false });
     this._pending?.reject(new Error("Socket disconnected"));
+    this._invalidate();
     this._teardown();
     this._setState({ status: "disconnected", error: null });
   }
@@ -202,13 +226,21 @@ export class SocketTransport implements ISocketTransport {
     }
 
     return new Promise<TResponse>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`[Socket] '${event}': ack timeout`)),
-        timeoutMs,
-      );
+      const cancel = () => {
+        clearTimeout(timer);
+        this._acks.delete(cancel);
+        reject(new Error(`[Socket] '${event}': disconnected`));
+      };
+      const timer = setTimeout(() => {
+        this._acks.delete(cancel);
+        reject(new Error(`[Socket] '${event}': ack timeout`));
+      }, timeoutMs);
+
+      this._acks.add(cancel);
 
       const ack = (response: TResponse) => {
         clearTimeout(timer);
+        this._acks.delete(cancel);
         resolve(response);
       };
 
@@ -241,10 +273,19 @@ export class SocketTransport implements ISocketTransport {
     socket.on("connect", this._onConnect);
     socket.on("connect_error", this._onConnectError);
     socket.on("disconnect", this._onDisconnect);
-    socket.on("auth:expired", this._auth.onExpired);
+    socket.on(this.protocol.expired, this._auth.onExpired);
     this._persistentListeners.bindTo(socket);
 
     return socket;
+  }
+
+  /** Соединение закончилось: его ack, проба и обновление токена недействительны. */
+  private _invalidate(): void {
+    this._connection++;
+    this._auth.reset();
+    this._probing = null;
+    this._acks.forEach(cancel => cancel());
+    this._acks.clear();
   }
 
   private _teardown(): void {
@@ -323,10 +364,15 @@ export class SocketTransport implements ISocketTransport {
     if (Date.now() - this._connectedAt < this._config.probeGraceMs) return;
 
     this._probing = socket;
-    probeConnection(socket, this._config.probeTimeoutMs).then(isAlive => {
-      if (this._probing === socket) this._probing = null;
-      if (!isAlive && socket === this._socket) this._restart();
-    });
+    const version = this._connection;
+
+    probeConnection(socket, this._config.probeTimeoutMs, this.protocol).then(
+      isAlive => {
+        if (version !== this._connection) return;
+        if (this._probing === socket) this._probing = null;
+        if (!isAlive && socket === this._socket) this._restart();
+      },
+    );
   }
 
   /**
@@ -378,11 +424,17 @@ export class SocketTransport implements ISocketTransport {
 
   /** socket.io сдался: обновить токен и повторить с задержкой. */
   private _scheduleReconnect(): void {
+    const version = this._connection;
+
     this._reconnect.schedule(() => {
       if (!this._hasGivenUp()) return;
 
       // Пока обновлялся токен, сокет могли отключить в фоне — тогда не подключать.
-      this._auth.refresh().then(() => {
+      (this.protocol.shouldRefresh(this._state.error)
+        ? this._auth.refresh()
+        : Promise.resolve()
+      ).then(() => {
+        if (version !== this._connection) return;
         if (this._hasGivenUp()) this.connect().catch(noop);
       });
     });
@@ -401,6 +453,7 @@ export class SocketTransport implements ISocketTransport {
   };
 
   private _onDisconnect = (): void => {
+    this._invalidate();
     if (this._isManualDisconnect || this._isSuspended) return;
 
     this._setState({ status: "connecting" });

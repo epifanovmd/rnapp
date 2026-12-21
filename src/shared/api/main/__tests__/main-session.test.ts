@@ -19,11 +19,20 @@ const createStorage = (): IStorageService => {
   };
 };
 
+/** Созданные сессии: после временной ошибки они повторяют обмен по таймеру. */
+const sessions: Array<{ dispose(): void }> = [];
+
+afterEach(() => {
+  sessions.splice(0).forEach(session => session.dispose());
+});
+
 const createSession = (error: Error) => {
   const api = {
     refresh: jest.fn(async () => ({ error })),
   } as unknown as IMainAuthApi;
   const session = createMainSession(api, createStorage());
+
+  sessions.push(session);
   const onExpired = jest.fn();
 
   session.onSessionExpired(onExpired);
@@ -37,6 +46,7 @@ describe("createMainSession: что считать концом сессии", (
     ["нет сети", new NetworkError()],
     ["таймаут", new TimeoutError()],
     ["5xx", new HttpError({ status: 502 })],
+    ["408", new HttpError({ status: 408 })],
     ["429", new HttpError({ status: 429 })],
   ])("%s — временная ошибка, сессия остаётся", async (_, error) => {
     const { session, onExpired } = createSession(error);

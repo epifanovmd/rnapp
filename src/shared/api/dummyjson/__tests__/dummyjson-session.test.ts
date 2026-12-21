@@ -122,3 +122,13 @@ describe("DummyJsonSession", () => {
     expect(session.isAuthorized).toBe(false);
   });
 });
+
+it("запоздалый login не восстанавливает завершённую сессию", async () => {
+  const session = new DummyJsonSession(createAuthApi());
+  const pending = session.login(credentials);
+
+  session.clear();
+  expect((await pending).error?.isCanceled).toBe(true);
+  expect(session.isAuthorized).toBe(false);
+  session.dispose();
+});
