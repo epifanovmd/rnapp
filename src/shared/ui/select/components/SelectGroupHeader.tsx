@@ -13,7 +13,7 @@ export const SelectGroupHeader = memo(({ label }: ISelectGroupHeaderProps) => {
   const { colors } = useTheme();
 
   return (
-    <View style={[styles.header, { backgroundColor: colors.surface }]}>
+    <View style={[styles.header, { backgroundColor: colors.surfaceElevated }]}>
       <Text textStyle={"Caption_M3"} color={"textSecondary"}>
         {label.toUpperCase()}
       </Text>

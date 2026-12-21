@@ -20,12 +20,13 @@ const VARIANT_PALETTE: Record<TButtonVariant, IVariantPalette> = {
   primary: {
     background: "primary",
     border: "primary",
-    content: "primary",
+    // Текст цвета акцента на фоне — textLink: контрастнее заливочного primary.
+    content: "textLink",
     foreground: "primaryForeground",
   },
   secondary: {
     background: "secondary",
-    border: "secondary",
+    border: "border",
     content: "textSecondary",
     foreground: "secondaryForeground",
   },

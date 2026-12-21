@@ -2,10 +2,10 @@ import { ITheme } from "../types";
 
 // Темная тема
 export const DARK_COLOR_THEME = {
-  textPrimary: "#FAFAFA",
-  textSecondary: "#A1A1A1",
-  textTertiary: "#525252",
-  textDisabled: "#3A3A3A",
+  textPrimary: "#F5F5F7",
+  textSecondary: "#A3A3AD",
+  textTertiary: "#7E7E88",
+  textDisabled: "#4E4E55",
 
   blue50: "#F0F4FF",
   blue100: "#DBE5FF",
@@ -57,23 +57,28 @@ export const DARK_COLOR_THEME = {
   primary: "#2965FF",
   primaryForeground: "#FFFFFF",
 
-  secondary: "#5C5C5C",
-  secondaryForeground: "#FAFAFA",
+  secondary: "#3A3A3C",
+  secondaryForeground: "#F5F5F7",
 
-  danger: "#F9423D",
+  danger: "#FF4D48",
   dangerForeground: "#FFFFFF",
 
-  success: "#16A22F",
-  warning: "#EB9900",
+  success: "#30C552",
+  warning: "#FFA41F",
   info: "#5282FF",
 
-  border: "#454545",
-  textLink: "#5282FF",
+  border: "#38383C",
+  textLink: "#6B97FF",
 
-  // Фоновые цвета
-  background: "#0A0A0A",
-  surface: "#121212",
-  onSurface: "#181818",
+  // Фоновые цвета: фон экрана → поверхность (карточки) → поднятая поверхность
+  // (шторки, диалоги, тосты, меню). onSurface — полупрозрачная заливка контролов:
+  // отличима от любого родителя. controlSelected — выбранный элемент на заливке.
+  background: "#0B0B0C",
+  surface: "#1C1C1E",
+  surfaceElevated: "#2C2C2E",
+  onSurface: "rgba(120, 120, 128, 0.32)",
+
+  controlSelected: "#46464B",
 
   black: "#000000",
   white: "#FFFFFF",

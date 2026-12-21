@@ -54,6 +54,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    // Подложка поверх медиа: тёмная заливка и светлый контур — видна и на светлом,
+    // и на тёмном кадре.
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255, 255, 255, 0.3)",
   },
 });

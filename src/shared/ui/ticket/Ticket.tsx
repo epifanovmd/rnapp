@@ -1,24 +1,30 @@
+import { useTheme } from "@shared/lib/theme";
 import React, { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, Mask, Rect } from "react-native-svg";
 
-interface ElectronicTicketProps {
+export interface ITicketProps {
   topContent?: React.ReactNode;
   bottomContent?: React.ReactNode;
 }
 
-export const Ticket: React.FC<ElectronicTicketProps> = ({
+/**
+ * Билет: карточка цвета поверхности с вырезами по линии отрыва и пунктиром.
+ * Вырезы — маска: сквозь них виден фон под билетом, поэтому они заметны в любой теме.
+ */
+export const Ticket: React.FC<ITicketProps> = ({
   topContent,
   bottomContent,
 }) => {
+  const { colors } = useTheme();
   const { width: screenWidth } = useWindowDimensions();
-  const ticketWidth = Math.min(screenWidth - 36, 260);
+  const ticketWidth = Math.min(screenWidth - 40, 320);
 
   const [topHeight, setTopHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
 
-  const notchRadius = 10;
-  const cornerRadius = 16;
+  const notchRadius = 12;
+  const cornerRadius = 20;
   const dashWidth = 4;
   const gapWidth = 4;
 
@@ -83,7 +89,7 @@ export const Ticket: React.FC<ElectronicTicketProps> = ({
           width={ticketWidth}
           height={ticketHeight}
           rx={cornerRadius}
-          fill="#f8f9fa"
+          fill={colors.surface}
           mask="url(#ticketMask)"
         />
 
@@ -92,7 +98,7 @@ export const Ticket: React.FC<ElectronicTicketProps> = ({
           x={dashStartX}
           height={2}
           y={dashY - 1}
-          fill="#6c757d"
+          fill={colors.textDisabled}
           mask="url(#dashMask)"
         />
       </Svg>
@@ -137,11 +143,11 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   topSection: {
-    padding: 16,
+    padding: 20,
     paddingBottom: 24,
   },
   bottomSection: {
-    padding: 16,
+    padding: 20,
     paddingTop: 24,
   },
 });

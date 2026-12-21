@@ -1,10 +1,9 @@
-import { Col, ScrollView, Ticket } from "@shared/ui";
+import { Col, QrCode, Row, ScrollView, Text, Ticket } from "@shared/ui";
 import React, { FC, memo } from "react";
-import { StyleSheet, Text, View } from "react-native";
 
 const data = {
   eventTitle: "Футбольный матч",
-  artist: "Спартак vs Зенит",
+  artist: "Спартак — Зенит",
   date: "20 декабря 2024",
   time: "18:00",
   venue: "Стадион Лужники",
@@ -15,61 +14,53 @@ const data = {
   price: "2500 ₽",
 };
 
+const DETAILS: [string, string][] = [
+  ["Дата", data.date],
+  ["Время", data.time],
+  ["Место проведения", data.venue],
+  ["Сектор", data.sector],
+  ["Ряд", data.row],
+  ["Место", data.seat],
+];
+
 export const TicketDemo: FC = memo(() => {
   const topContent = (
-    <View>
-      <Text style={styles.title}>ЭЛЕКТРОННЫЙ БИЛЕТ</Text>
-      <Text style={styles.event}>{data.eventTitle}</Text>
-      <Text style={styles.artist}>{data.artist}</Text>
-
-      <View style={styles.details}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Дата:</Text>
-          <Text style={styles.detailValue}>{data.date}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Время:</Text>
-          <Text style={styles.detailValue}>{data.time}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Место:</Text>
-          <Text style={styles.detailValue}>{data.venue}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Сектор:</Text>
-          <Text style={styles.detailValue}>{data.sector}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Ряд:</Text>
-          <Text style={styles.detailValue}>{data.row}</Text>
-        </View>
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Место:</Text>
-          <Text style={styles.detailValue}>{data.seat}</Text>
-        </View>
-      </View>
-    </View>
+    <Col gap={16}>
+      <Col gap={4} alignItems={"center"}>
+        <Text textStyle={"Caption_M1"} color={"textTertiary"}>
+          {"ЭЛЕКТРОННЫЙ БИЛЕТ"}
+        </Text>
+        <Text textStyle={"Title_M"}>{data.artist}</Text>
+        <Text textStyle={"Body_S2"} color={"textSecondary"}>
+          {data.eventTitle}
+        </Text>
+      </Col>
+      <Col gap={8}>
+        {DETAILS.map(([label, value]) => (
+          <Row key={label} justifyContent={"space-between"} gap={12}>
+            <Text textStyle={"Body_S2"} color={"textSecondary"}>
+              {label}
+            </Text>
+            <Text textStyle={"Body_S1"}>{value}</Text>
+          </Row>
+        ))}
+      </Col>
+    </Col>
   );
 
   const bottomContent = (
-    <View>
-      <View style={styles.qrContainer}>
-        <View style={styles.qrPlaceholder}>
-          <Text style={styles.qrText}>QR CODE</Text>
-        </View>
-        <Text style={styles.qrLabel}>Отсканируйте на входе</Text>
-      </View>
-
-      <View style={styles.ticketInfo}>
-        <Text style={styles.ticketNumber}>№ {data.ticketNumber}</Text>
-        <Text style={styles.ticketPrice}>Стоимость: {data.price}</Text>
-      </View>
-    </View>
+    <Col gap={12} alignItems={"center"}>
+      <QrCode value={`ticket:${data.ticketNumber}`} size={132} />
+      <Text textStyle={"Caption_M3"} color={"textSecondary"}>
+        {"Отсканируйте на входе"}
+      </Text>
+      <Row justifyContent={"space-between"} alignSelf={"stretch"}>
+        <Text textStyle={"Body_S2"} color={"textSecondary"}>
+          {`№ ${data.ticketNumber}`}
+        </Text>
+        <Text textStyle={"Body_S1"}>{data.price}</Text>
+      </Row>
+    </Col>
   );
 
   return (
@@ -77,89 +68,4 @@ export const TicketDemo: FC = memo(() => {
       <Ticket topContent={topContent} bottomContent={bottomContent} />
     </ScrollView>
   );
-});
-
-const styles = StyleSheet.create({
-  title: {
-    fontSize: 12,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#495057",
-    marginBottom: 8,
-    letterSpacing: 0.5,
-  },
-  event: {
-    fontSize: 10,
-    textAlign: "center",
-    color: "#6c757d",
-    marginBottom: 2,
-  },
-  artist: {
-    fontSize: 14,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#212529",
-    marginBottom: 16,
-  },
-  details: {
-    marginTop: 8,
-  },
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-    alignItems: "center",
-  },
-  detailLabel: {
-    fontSize: 9,
-    color: "#6c757d",
-    flex: 1,
-  },
-  detailValue: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#212529",
-    flex: 1,
-    textAlign: "right",
-  },
-  qrContainer: {
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  qrPlaceholder: {
-    width: 100,
-    height: 100,
-    backgroundColor: "#e9ecef",
-    justifyContent: "center",
-    alignItems: "center",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ced4da",
-    marginBottom: 8,
-  },
-  qrText: {
-    fontSize: 10,
-    color: "#6c757d",
-    fontWeight: "500",
-  },
-  qrLabel: {
-    fontSize: 9,
-    color: "#6c757d",
-    textAlign: "center",
-  },
-  ticketInfo: {
-    alignItems: "center",
-  },
-  ticketNumber: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#495057",
-    marginBottom: 4,
-    textAlign: "center",
-  },
-  ticketPrice: {
-    fontSize: 11,
-    fontWeight: "bold",
-    color: "#212529",
-  },
 });

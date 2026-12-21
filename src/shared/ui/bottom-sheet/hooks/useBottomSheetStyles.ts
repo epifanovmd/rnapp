@@ -15,9 +15,9 @@ export const useBottomSheetStyles = (): Pick<
 
   const backgroundStyle = useMemo<TBottomSheetProps["backgroundStyle"]>(
     () => ({
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surfaceElevated,
     }),
-    [colors.surface],
+    [colors.surfaceElevated],
   );
 
   const handleStyle = useMemo<TBottomSheetProps["handleStyle"]>(

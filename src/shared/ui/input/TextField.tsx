@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Text as RNText,
   TextInput as RNTextInput,
-  TouchableOpacity,
   View,
   ViewStyle,
 } from "react-native";
@@ -18,6 +17,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { FieldFrame } from "../field";
 import { Icon, TIconName } from "../icon";
 import { getTextStyle } from "../text";
 import {
@@ -205,7 +205,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
         ref={keyboardAware.containerRef}
         collapsable={false}
         onLayout={keyboardAware.onLayout}
-        style={[style, disabled && styles.disabled]}
+        style={style}
       >
         {showHintRight && (
           <RNText
@@ -215,17 +215,15 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
             {finalValue}
           </RNText>
         )}
-        <TouchableOpacity
+        <FieldFrame
+          size={size}
+          focused={isFocused}
+          error={showError}
           disabled={disabled}
-          activeOpacity={isTrigger ? 0.7 : 1}
+          pressFeedback={isTrigger}
           onPress={isTrigger ? onPress : focusInput}
           accessibilityRole={isTrigger ? "button" : undefined}
           accessibilityLabel={isTrigger ? label : undefined}
-          style={[
-            styles.wrap,
-            size === "small" && styles.wrapSmall,
-            { backgroundColor: colors.onSurface },
-          ]}
         >
           {(!!iconName || !!left) && (
             <View style={[styles.left, multiline && styles.leftTop]}>
@@ -249,6 +247,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
               <TextFieldLabel
                 label={label}
                 active={active}
+                focused={isFocused}
                 error={showError}
                 duration={duration}
                 top={labelLayout.top}
@@ -318,7 +317,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
             disabled={disabled}
             right={right}
           />
-        </TouchableOpacity>
+        </FieldFrame>
         {!!description && !showError && (
           <RNText
             style={[
@@ -343,9 +342,6 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
 );
 
 const styles = StyleSheet.create({
-  disabled: {
-    opacity: 0.6,
-  },
   description: {
     marginTop: 4,
     paddingHorizontal: 16,
@@ -357,20 +353,6 @@ const styles = StyleSheet.create({
     height: 0,
     opacity: 0,
     pointerEvents: "none",
-  },
-  wrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    minHeight: 60,
-  },
-  wrapSmall: {
-    minHeight: 44,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
   },
   inputRow: {
     alignSelf: "stretch",

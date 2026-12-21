@@ -52,6 +52,10 @@ const styles = StyleSheet.create({
     zIndex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    // Подложка поверх медиа: тёмная заливка и светлый контур — видна и на светлом,
+    // и на тёмном кадре.
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255, 255, 255, 0.3)",
   },
 });

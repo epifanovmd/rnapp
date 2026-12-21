@@ -47,6 +47,11 @@ const hitSlop: Insets = {
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+const TRACK_WIDTH = 48;
+const TRACK_PADDING = 2;
+const THUMB_SIZE = 20;
+const THUMB_TRAVEL = TRACK_WIDTH - TRACK_PADDING * 2 - THUMB_SIZE;
+
 export const Switch = memo<PropsWithChildren<ISwitchProps>>(
   ({
     isActive,
@@ -77,8 +82,9 @@ export const Switch = memo<PropsWithChildren<ISwitchProps>>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isActive]);
 
-    const animatedStyle = useAnimatedStyle(() => {
-      const translateX = interpolate(position.value, [0, 1], [0, 20]);
+    // Бегунок — белый круг, едет на ширину трека минус свой размер.
+    const thumbStyle = useAnimatedStyle(() => {
+      const translateX = interpolate(position.value, [0, 1], [0, THUMB_TRAVEL]);
 
       const scale = interpolate(
         position.value,
@@ -87,36 +93,23 @@ export const Switch = memo<PropsWithChildren<ISwitchProps>>(
         Extrapolation.CLAMP,
       );
 
-      const opacity = withTiming(
-        interpolate(disabled ? 1 : 0, [0, 1], [1, 0.6], Extrapolation.CLAMP),
-        { duration },
-      );
-
       return {
+        transform: [{ translateX }, { scale }],
+      };
+    });
+
+    // Трек: выкл. — нейтральный, вкл. — акцент; недоступность — прозрачность.
+    const trackStyle = useAnimatedStyle(
+      () => ({
         backgroundColor: interpolateColor(
           position.value,
           [0, 1],
-          [colors.secondary, colors.primary],
+          [colors.border, colors.primary],
         ),
-        opacity,
-        transform: [
-          {
-            translateX,
-          },
-          { scale },
-        ],
-      };
-    }, [disabled, colors, duration]);
-
-    const animatedContainerStyle = useAnimatedStyle(() => ({
-      backgroundColor: withTiming(
-        interpolateColor(
-          disabled ? 0 : 1,
-          [0, 1],
-          [colors.textTertiary, colors.textSecondary],
-        ),
-      ),
-    }));
+        opacity: withTiming(disabled ? 0.4 : 1, { duration }),
+      }),
+      [disabled, colors, duration],
+    );
 
     const handlePress = useCallback(() => {
       if (busy) {
@@ -148,15 +141,21 @@ export const Switch = memo<PropsWithChildren<ISwitchProps>>(
           disabled: !!disabled,
           busy,
         }}
-        style={[SS.container, animatedContainerStyle, style]}
+        style={[SS.container, trackStyle, style]}
         onPress={handlePress}
         disabled={disabled || busy}
         hitSlop={hitSlop}
         {...rest}
       >
         <View style={[SS.content]}>
-          <Animated.View style={[SS.switch, animatedStyle]}>
-            {busy && <Spinner size={16} color={colors.white} />}
+          <Animated.View
+            style={[
+              SS.thumb,
+              { backgroundColor: colors.white, shadowColor: colors.black },
+              thumbStyle,
+            ]}
+          >
+            {busy && <Spinner size={14} color={colors.primary} />}
           </Animated.View>
         </View>
       </AnimatedPressable>
@@ -167,22 +166,24 @@ export const Switch = memo<PropsWithChildren<ISwitchProps>>(
 const SS = StyleSheet.create({
   container: {
     borderRadius: 12,
-    padding: 2,
+    padding: TRACK_PADDING,
     height: 24,
-    width: 48,
+    width: TRACK_WIDTH,
   },
   content: {
-    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
-    overflow: "hidden",
   },
-  switch: {
-    height: "100%",
-    borderRadius: 12,
-    width: 24,
+  thumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: THUMB_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
 });

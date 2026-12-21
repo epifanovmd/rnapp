@@ -56,7 +56,7 @@ export const SegmentedIndicator = ({
       pointerEvents={"none"}
       style={[
         styles.indicator,
-        { backgroundColor: colors.surface },
+        { backgroundColor: colors.controlSelected, shadowColor: colors.black },
         indicatorStyle,
       ]}
     />
@@ -70,5 +70,11 @@ const styles = StyleSheet.create({
     bottom: SEGMENT_TRACK_PADDING,
     left: 0,
     borderRadius: SEGMENT_RADIUS,
+    // Приподнят над треком, как сегмент iOS; в тёмной теме тень не видна —
+    // там подъём даёт светлота controlSelected.
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
 });

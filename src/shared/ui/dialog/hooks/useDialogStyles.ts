@@ -7,8 +7,8 @@ export const useDialogStyles = () => {
   const { colors } = useTheme();
 
   const cardStyle = useMemo<ViewStyle>(
-    () => ({ backgroundColor: colors.surface }),
-    [colors.surface],
+    () => ({ backgroundColor: colors.surfaceElevated }),
+    [colors.surfaceElevated],
   );
 
   return { cardStyle };
