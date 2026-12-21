@@ -1,5 +1,5 @@
 import { useTheme } from "@shared/lib/theme";
-import React, { FC, memo } from "react";
+import React, { FC, memo, useCallback } from "react";
 import { LayoutChangeEvent, StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -18,8 +18,11 @@ export interface ITextFieldLabelProps {
   duration: number;
   /** Отступ от верха поля (`resolveTextFieldLabelLayout`). */
   top: number;
-  /** Высота label по всем строкам — для отступа строки ввода. */
-  onLayout?: (event: LayoutChangeEvent) => void;
+  /**
+   * Измеренная высота label по всем строкам и типографика, в которой она снята
+   * (`active`): высота покоя и активной подписи различаются.
+   */
+  onLayout?: (height: number, active: boolean) => void;
 }
 
 const CAPTION = getTextStyle("Caption_M3");
@@ -48,8 +51,18 @@ export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
       };
     }, [active, focused, error, colors, duration, top]);
 
+    const handleLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        onLayout?.(event.nativeEvent.layout.height, active);
+      },
+      [onLayout, active],
+    );
+
     return (
-      <Animated.Text style={[styles.label, animatedStyle]} onLayout={onLayout}>
+      <Animated.Text
+        style={[styles.label, animatedStyle]}
+        onLayout={handleLayout}
+      >
         {label}
       </Animated.Text>
     );

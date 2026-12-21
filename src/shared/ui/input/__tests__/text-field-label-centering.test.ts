@@ -11,7 +11,8 @@ describe("TextField: подпись ровно по центру поля", () =
   it("в покое однострочная подпись — одинаковый отступ сверху и снизу", () => {
     const { top } = resolveTextFieldLabelLayout({
       active: false,
-      labelHeight: LABEL_LINE,
+      restLabelHeight: LABEL_LINE,
+      activeLabelHeight: CAPTION_LINE,
     });
 
     expect(top).toBe(CONTENT - LABEL_LINE - top);
@@ -20,16 +21,38 @@ describe("TextField: подпись ровно по центру поля", () =
   it("над значением блок «подпись + значение» по центру — как у Select", () => {
     const { top } = resolveTextFieldLabelLayout({
       active: true,
-      labelHeight: CAPTION_LINE,
+      restLabelHeight: LABEL_LINE,
+      activeLabelHeight: CAPTION_LINE,
     });
 
     expect(top).toBe(CONTENT - CAPTION_LINE - VALUE_LINE - top);
   });
 
+  it("blur: подпись возвращается в покой по высоте покоя, а не активной", () => {
+    expect(
+      resolveTextFieldLabelLayout({
+        active: false,
+        restLabelHeight: VALUE_LINE,
+        activeLabelHeight: CAPTION_LINE,
+      }),
+    ).toEqual({ top: 10, inputOffset: 0, minHeight: 40 });
+  });
+
+  it("focus: строка ввода поднимается по высоте активной подписи, а не покоя", () => {
+    expect(
+      resolveTextFieldLabelLayout({
+        active: true,
+        restLabelHeight: 40,
+        activeLabelHeight: CAPTION_LINE,
+      }),
+    ).toEqual({ top: 2, inputOffset: 16, minHeight: 0 });
+  });
+
   it("длинная подпись в покое: поле растёт симметрично", () => {
     const layout = resolveTextFieldLabelLayout({
       active: false,
-      labelHeight: 40,
+      restLabelHeight: 40,
+      activeLabelHeight: CAPTION_LINE,
     });
 
     expect(layout.minHeight - 40 - layout.top).toBe(layout.top);

@@ -10,11 +10,13 @@ describe("field-metrics", () => {
   it("однострочная подпись: высота поля не меняется при фокусе", () => {
     const rest = resolveTextFieldLabelLayout({
       active: false,
-      labelHeight: 20,
+      restLabelHeight: 20,
+      activeLabelHeight: 16,
     });
     const focused = resolveTextFieldLabelLayout({
       active: true,
-      labelHeight: 16,
+      restLabelHeight: 20,
+      activeLabelHeight: 16,
     });
 
     expect(fieldHeight(focused.inputOffset + FIELD_INPUT_LINE)).toBe(

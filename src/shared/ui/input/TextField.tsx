@@ -110,7 +110,8 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
     const inputRef = useRef<RNTextInput>(null);
     const inputWidth = useRef(0);
     const [valueWidth, setValueWidth] = useState(0);
-    const [labelHeight, setLabelHeight] = useState(0);
+    const [restLabelHeight, setRestLabelHeight] = useState(0);
+    const [activeLabelHeight, setActiveLabelHeight] = useState(0);
     const { colors } = useTheme();
 
     const showCounter = !!showSymbolCount && !!maxLength;
@@ -157,7 +158,8 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
 
     const labelLayout = resolveTextFieldLabelLayout({
       active,
-      labelHeight: label ? labelHeight : 0,
+      restLabelHeight: label ? restLabelHeight : 0,
+      activeLabelHeight: label ? activeLabelHeight : 0,
     });
     const inputOffset = labelActive ? labelLayout.inputOffset : 0;
 
@@ -168,9 +170,16 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
       [inputOffset, duration],
     );
 
-    const handleLabelLayout = useCallback((event: LayoutChangeEvent) => {
-      setLabelHeight(event.nativeEvent.layout.height);
-    }, []);
+    const handleLabelLayout = useCallback(
+      (height: number, measuredActive: boolean) => {
+        if (measuredActive) {
+          setActiveLabelHeight(height);
+        } else {
+          setRestLabelHeight(height);
+        }
+      },
+      [],
+    );
 
     const hintStyle = useAnimatedStyle(
       () => ({

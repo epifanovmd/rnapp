@@ -13,8 +13,10 @@ const ACTIVE_TOP = (CONTENT - FIELD_CAPTION_LINE - FIELD_VALUE_LINE) / 2;
 export interface ITextFieldLabelLayoutInput {
   /** Поле в фокусе или заполнено — label над значением. */
   active: boolean;
-  /** Измеренная высота label (все строки); 0 — ещё не измерен. */
-  labelHeight: number;
+  /** Высота подписи в типографике покоя (Body_M2, все строки); 0 — ещё не измерена. */
+  restLabelHeight: number;
+  /** Высота подписи в типографике над значением (Caption_M3, все строки); 0 — ещё не измерена. */
+  activeLabelHeight: number;
 }
 
 export interface ITextFieldLabelLayout {
@@ -27,25 +29,27 @@ export interface ITextFieldLabelLayout {
 }
 
 /**
- * Положение плавающего label и строки ввода по измеренной высоте label: в покое
- * label по центру поля, над значением — блок «label + значение» по центру, как у
- * Select. Длинный label переносится в ширину поля, а поле растёт симметрично.
+ * Положение плавающего label и строки ввода. Позиция label — только из метрик
+ * состояния (цель анимации стабильна), а измеренные высоты каждой типографики
+ * задают запас места: в покое — симметричный отступ под все строки label, над
+ * значением — отступ строки ввода.
  */
 export const resolveTextFieldLabelLayout = ({
   active,
-  labelHeight,
+  restLabelHeight,
+  activeLabelHeight,
 }: ITextFieldLabelLayoutInput): ITextFieldLabelLayout => {
   if (active) {
     return {
       top: ACTIVE_TOP,
-      inputOffset: Math.max(FIELD_CAPTION_LINE, labelHeight),
+      inputOffset: Math.max(FIELD_CAPTION_LINE, activeLabelHeight),
       minHeight: 0,
     };
   }
-  const height = labelHeight || FIELD_VALUE_LINE;
+  const height = restLabelHeight || FIELD_VALUE_LINE;
 
   return {
-    top: Math.max(REST_INSET, (CONTENT - height) / 2),
+    top: REST_INSET,
     inputOffset: 0,
     minHeight: height + REST_INSET * 2,
   };

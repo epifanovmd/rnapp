@@ -76,7 +76,9 @@ barrel `shared/ui/index.ts` реэкспортирует все папки (`exp
 ## Gotcha
 
 - `TextField`: плавающий label переносится в ширину поля, строка ввода стоит под всеми его строками, поле растёт
-  по высоте label (`resolveTextFieldLabelLayout` по измеренной высоте) — длинная подпись не выходит за поле.
+  по высоте label — длинная подпись не выходит за поле. Высота меряется отдельно в каждой типографике
+  (`restLabelHeight` / `activeLabelHeight`), а `top` (`resolveTextFieldLabelLayout`) считается только из
+  метрик состояния — цель анимации label не меняется на переходе фокус/blur.
   Подпись цвета акцента только в фокусе; рамка 1 px — `primary` в фокусе, `danger` при ошибке,
   как у `Select`.
   Тело поля — `FieldFrame` (`field/`), общий с `Select`: размеры из `field-metrics`, рамка есть
