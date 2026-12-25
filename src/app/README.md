@@ -26,7 +26,7 @@ App.header.tsx        AppHeader — Navbar с «назад»; справа heade
 App.notifications.tsx NotificationHost поверх всего UI
 app-audio.ts          registerAudioBackends: аудиосессия iOS + бэкенд записи голосовых
 app-data-*            IAppDataStore — данные и realtime на время сессии
-common/               stackTransition — интерполятор перехода стека (сдвиг + прозрачность)
+common/               STACK_TRANSITION — переход стека: сдвиг без прозрачности и его тайминг
 hooks/                useAppBootstrap, useAppNavigationTheme, useIsSignedIn/useIsSignedOut
 ```
 

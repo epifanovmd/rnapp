@@ -66,7 +66,7 @@ import { screenTransitionListeners } from "@shared/lib/navigation";
 
 import { AppHeader } from "./App.header";
 import { MainTabs, MainTabsLayout } from "./app-tab-screens";
-import { stackTransition } from "./common";
+import { STACK_TRANSITION } from "./common";
 import { useIsSignedIn, useIsSignedOut } from "./hooks";
 
 const NO_HEADER: StackNavigationOptions = { headerShown: false };
@@ -94,7 +94,7 @@ export const RootStack = createStackNavigator({
   screenOptions: {
     gestureEnabled: true,
     cardOverlayEnabled: true,
-    cardStyleInterpolator: stackTransition,
+    ...STACK_TRANSITION,
     headerShown: true,
     header: AppHeader,
   },
