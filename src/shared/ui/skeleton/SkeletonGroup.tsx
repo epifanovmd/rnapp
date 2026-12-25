@@ -7,16 +7,19 @@ import React, {
 } from "react";
 import {
   cancelAnimation,
-  SharedValue,
+  DerivedValue,
+  useDerivedValue,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
 
+import { quantizePulse } from "./skeleton-pulse";
+
 export const SKELETON_PULSE_DURATION = 700;
 
 /** Общий пульс группы: все Skeleton внутри мигают синхронно. */
-const SkeletonPulseContext = createContext<SharedValue<number> | null>(null);
+const SkeletonPulseContext = createContext<DerivedValue<number> | null>(null);
 
 export const useSkeletonPulseContext = () => useContext(SkeletonPulseContext);
 
@@ -24,7 +27,7 @@ export const useSkeletonPulseContext = () => useContext(SkeletonPulseContext);
  * Пульс прозрачности 1 → 0.5 → 1. Останавливается (и возвращается к 1),
  * когда `animated` false.
  */
-export const useSkeletonPulse = (animated: boolean): SharedValue<number> => {
+export const useSkeletonPulse = (animated: boolean): DerivedValue<number> => {
   const pulse = useSharedValue(1);
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export const useSkeletonPulse = (animated: boolean): SharedValue<number> => {
     return () => cancelAnimation(pulse);
   }, [animated, pulse]);
 
-  return pulse;
+  return useDerivedValue(() => quantizePulse(pulse.value), [pulse]);
 };
 
 export interface ISkeletonGroupProps {
