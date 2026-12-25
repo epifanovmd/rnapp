@@ -1,6 +1,6 @@
 import { BlurView } from "@react-native-community/blur";
 import { useTheme } from "@shared/lib/theme";
-import React, { FC } from "react";
+import React, { FC, memo } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { TTabBarSurface } from "./tab-bar.types";
@@ -11,7 +11,7 @@ interface ITabBarSurfaceProps {
 }
 
 /** Фон панели: размытие по теме с лёгкой подцветкой поверхности или сплошной цвет. */
-export const TabBarSurface: FC<ITabBarSurfaceProps> = ({ surface }) => {
+export const TabBarSurface: FC<ITabBarSurfaceProps> = memo(({ surface }) => {
   const { colors, isLight } = useTheme();
 
   if (surface === "solid") {
@@ -46,4 +46,4 @@ export const TabBarSurface: FC<ITabBarSurfaceProps> = ({ surface }) => {
       />
     </>
   );
-};
+});

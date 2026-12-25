@@ -1,6 +1,6 @@
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useTheme } from "@shared/lib/theme";
-import React, { useContext, useState } from "react";
+import React, { useCallback, useContext, useState } from "react";
 import { StyleSheet, TouchableOpacity, View, ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -55,18 +55,22 @@ const NavbarRoot = ({
   const onSurface = useContext(BarSurfaceContext);
   const transparent =
     transparentProp ?? (onSurface && background === undefined);
-  const [isCanGoBack, setIsCanGoBack] = useState(false);
   const { top } = useSafeAreaInsets();
 
   const { left, backButton, content, title, subtitle, right, overlay } = slots;
 
   const { canGoBack, goBack } = useNavigation();
+  const tracksHistory = backButton.present && !backButton.props?.onPress;
+  // Сразу верное значение: без второго рендера и появления кнопки после шапки.
+  const [isCanGoBack, setIsCanGoBack] = useState(
+    () => tracksHistory && canGoBack(),
+  );
 
-  useFocusEffect(() => {
-    if (backButton.present && !backButton.props?.onPress) {
-      setIsCanGoBack(canGoBack());
-    }
-  });
+  useFocusEffect(
+    useCallback(() => {
+      if (tracksHistory) setIsCanGoBack(canGoBack());
+    }, [tracksHistory, canGoBack]),
+  );
 
   const showBackButton =
     backButton.present && (isCanGoBack || !!backButton.props?.onPress);

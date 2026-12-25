@@ -1,3 +1,4 @@
+import { useEvent } from "@shared/lib/hooks";
 import { useTheme } from "@shared/lib/theme";
 import React, { FC, useCallback, useEffect, useRef, useState } from "react";
 import { LayoutChangeEvent, StyleSheet, View } from "react-native";
@@ -97,12 +98,13 @@ export const TabBar: FC<ITabBarProps> = ({
     }
   }, [activeIndex, duration, indicatorAnimation, position, start, end]);
 
-  const handlePress = useCallback(
-    (key: string, index: number) => {
-      if (haptics && index !== activeIndex) haptic.trigger("selection");
-      onPress(key, index);
-    },
-    [haptics, activeIndex, onPress],
+  // Стабильны: смена вкладки перерисовывает только её саму и прежнюю.
+  const handlePress = useEvent((key: string, index: number) => {
+    if (haptics && index !== activeIndex) haptic.trigger("selection");
+    onPress(key, index);
+  });
+  const handleLongPress = useEvent((key: string, index: number) =>
+    onLongPress?.(key, index),
   );
 
   const onRowLayout = useCallback((event: LayoutChangeEvent) => {
@@ -175,7 +177,7 @@ export const TabBar: FC<ITabBarProps> = ({
               color={index === activeIndex ? active : inactive}
               bounce={iconAnimation === "bounce"}
               onPress={handlePress}
-              onLongPress={onLongPress}
+              onLongPress={onLongPress ? handleLongPress : undefined}
             />
           ))}
         </View>

@@ -1,8 +1,13 @@
-import { useMergedCallback } from "@shared/lib/hooks";
-import { mergeRefs } from "@shared/lib/hooks";
+import { mergeRefs, useMergedCallback } from "@shared/lib/hooks";
 import { useKeyboardAwareField } from "@shared/lib/keyboard-aware";
 import { useTheme } from "@shared/lib/theme";
-import React, { forwardRef, useCallback, useRef, useState } from "react";
+import React, {
+  forwardRef,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   LayoutChangeEvent,
   StyleProp,
@@ -17,7 +22,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { FieldFrame } from "../field";
+import { FIELD_CAPTION_LINE, FIELD_VALUE_LINE, FieldFrame } from "../field";
 import { Icon, TIconName } from "../icon";
 import { getTextStyle } from "../text";
 import {
@@ -110,8 +115,9 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
     const inputRef = useRef<RNTextInput>(null);
     const inputWidth = useRef(0);
     const [valueWidth, setValueWidth] = useState(0);
-    const [restLabelHeight, setRestLabelHeight] = useState(0);
-    const [activeLabelHeight, setActiveLabelHeight] = useState(0);
+    const [restLabelHeight, setRestLabelHeight] = useState(FIELD_VALUE_LINE);
+    const [activeLabelHeight, setActiveLabelHeight] =
+      useState(FIELD_CAPTION_LINE);
     const { colors } = useTheme();
 
     const showCounter = !!showSymbolCount && !!maxLength;
@@ -163,13 +169,22 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
     });
     const inputOffset = labelActive ? labelLayout.inputOffset : 0;
 
+    // Стабильный: иначе ref отвязывался бы и привязывался на каждом рендере.
+    const setInputRef = useMemo(
+      () => mergeRefs([inputRef, ref]),
+      [inputRef, ref],
+    );
+
     const handleLabelLayout = useCallback(
       (height: number, measuredActive: boolean) => {
-        if (measuredActive) {
-          setActiveLabelHeight(height);
-        } else {
-          setRestLabelHeight(height);
-        }
+        const setHeight = measuredActive
+          ? setActiveLabelHeight
+          : setRestLabelHeight;
+
+        // Доли пикселя от округления раскладки — не новая высота.
+        setHeight(previous =>
+          Math.abs(previous - height) < 0.5 ? previous : height,
+        );
       },
       [],
     );
@@ -270,7 +285,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
                 </Animated.Text>
               )}
               <TextInput
-                ref={mergeRefs([inputRef, ref])}
+                ref={setInputRef}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
                 value={finalValue}

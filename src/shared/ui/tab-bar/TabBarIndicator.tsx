@@ -1,4 +1,4 @@
-import React, { FC } from "react";
+import React, { FC, memo } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
   SharedValue,
@@ -32,51 +32,53 @@ interface ITabBarIndicatorProps {
 }
 
 /** Отметка выбора: подложка, точка или линия; геометрия — на UI-потоке. */
-export const TabBarIndicator: FC<ITabBarIndicatorProps> = ({
-  type,
-  position,
-  start,
-  end,
-  count,
-  activeWeight,
-  width,
-  color,
-  lineOnTop,
-  radius,
-}) => {
-  const style = useAnimatedStyle(() => {
-    const frames = tabFrames(position.value, count, activeWeight, width);
-    const span = indicatorSpan(frames, start.value, end.value);
-    const center = span.x + span.width / 2;
+export const TabBarIndicator: FC<ITabBarIndicatorProps> = memo(
+  ({
+    type,
+    position,
+    start,
+    end,
+    count,
+    activeWeight,
+    width,
+    color,
+    lineOnTop,
+    radius,
+  }) => {
+    const style = useAnimatedStyle(() => {
+      const frames = tabFrames(position.value, count, activeWeight, width);
+      const span = indicatorSpan(frames, start.value, end.value);
+      const center = span.x + span.width / 2;
 
-    if (type === "pill") {
-      return {
-        left: span.x + PILL_INSET,
-        width: Math.max(span.width - PILL_INSET * 2, 0),
-      };
-    }
+      if (type === "pill") {
+        return {
+          left: span.x + PILL_INSET,
+          width: Math.max(span.width - PILL_INSET * 2, 0),
+        };
+      }
 
-    if (type === "dot") {
-      return { left: center - DOT_SIZE / 2, width: DOT_SIZE };
-    }
+      if (type === "dot") {
+        return { left: center - DOT_SIZE / 2, width: DOT_SIZE };
+      }
 
-    return { left: center - LINE_WIDTH / 2, width: LINE_WIDTH };
-  }, [type, position, start, end, count, activeWeight, width]);
+      return { left: center - LINE_WIDTH / 2, width: LINE_WIDTH };
+    }, [type, position, start, end, count, activeWeight, width]);
 
-  const shape =
-    type === "pill"
-      ? [styles.pill, { borderRadius: radius }]
-      : type === "dot"
-        ? styles.dot
-        : [styles.line, lineOnTop ? styles.lineTop : styles.lineBottom];
+    const shape =
+      type === "pill"
+        ? [styles.pill, { borderRadius: radius }]
+        : type === "dot"
+          ? styles.dot
+          : [styles.line, lineOnTop ? styles.lineTop : styles.lineBottom];
 
-  return (
-    <Animated.View
-      pointerEvents={"none"}
-      style={[shape, { backgroundColor: color }, style]}
-    />
-  );
-};
+    return (
+      <Animated.View
+        pointerEvents={"none"}
+        style={[shape, { backgroundColor: color }, style]}
+      />
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   pill: {
