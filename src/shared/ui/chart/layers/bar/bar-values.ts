@@ -1,6 +1,7 @@
+import type { BandFrame } from "../../core/bands/band-frame";
 import type { LinearScale } from "../../core/scale/linear-scale";
 import type { GlyphRun } from "../../core/utils/glyph-run";
-import { BarFrame, barRect } from "./bar-layout";
+import { barRect } from "./bar-layout";
 import type { BarLevel } from "./bar-levels";
 
 /** Подписи столбцов участка `[from, …]`, выровнены по индексу. */
@@ -25,7 +26,7 @@ const VALUE_GAP = 4;
  * Участок точек, чьи подписи нужны: `"from:to"`. Пусто — столбцы слиты или
  * слишком узкие.
  */
-export const barValuesKey = (frame: BarFrame): string => {
+export const barValuesKey = (frame: BandFrame): string => {
   "worklet";
 
   if (frame.level > 0 || frame.band < MIN_BAND || frame.to < frame.from) {
@@ -51,7 +52,7 @@ export interface PlacedValue {
 export const placeBarValues = (
   values: BarValues,
   level: BarLevel,
-  frame: BarFrame,
+  frame: BandFrame,
   xScale: LinearScale,
   yScale: LinearScale,
   baselineY: number,

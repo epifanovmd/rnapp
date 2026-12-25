@@ -1,12 +1,12 @@
 import { Skia, SkPath } from "@shopify/react-native-skia";
 
-import type { LinearScale } from "../../core";
-import { BarFrame, BarRect, barRect } from "./bar-layout";
+import type { BandFrame, LinearScale } from "../../core";
+import { BarRect, barRect } from "./bar-layout";
 import type { BarLevel } from "./bar-levels";
 
 export interface BarPathInput {
   level: BarLevel;
-  frame: BarFrame;
+  frame: BandFrame;
   xScale: LinearScale;
   yScale: LinearScale;
   baselineY: number;

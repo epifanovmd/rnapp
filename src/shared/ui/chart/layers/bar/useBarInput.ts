@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { DerivedValue, useDerivedValue } from "react-native-reanimated";
 
 import {
+  BandSizing,
+  resolveBandFrame,
   SeriesColumns,
   useChartGeometry,
   useChartSeries,
@@ -11,7 +13,6 @@ import {
 import { computeBaselineY } from "../../scales";
 import type { BarPalette } from "./bar-colors";
 import type { BarSlot } from "./bar-groups";
-import { BarSizing, resolveBarFrame } from "./bar-layout";
 import { BarAggregate, buildBarLevels } from "./bar-levels";
 import type { BarPathInput } from "./build-bar-path";
 
@@ -22,7 +23,7 @@ const NO_COLUMNS: SeriesColumns["levels"][number] = {
 
 export interface BarInputOptions {
   groupCount: number;
-  sizing: BarSizing;
+  sizing: BandSizing;
   aggregate: BarAggregate;
   baseline?: number;
   radius: number;
@@ -48,7 +49,7 @@ export const useBarInput = (
   const cornerRadius = isOuter ? radius : 0;
 
   return useDerivedValue(() => {
-    const frame = resolveBarFrame(
+    const frame = resolveBandFrame(
       levels.value,
       xScale.value,
       interval,

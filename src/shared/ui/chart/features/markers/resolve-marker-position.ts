@@ -4,10 +4,10 @@ import type {
   LinearScale,
   SeriesColumns,
 } from "../../core";
-import { nearestIndexX, scaleToRange } from "../../core";
+import { isInScaleRange, nearestIndexX, scaleToRange } from "../../core";
 import type { MarkerAnchor } from "./types";
 
-/** Разрешает MarkerAnchor в пиксельные координаты или null. */
+/** Место маркера в пикселях; `null` — нет данных или точка за краем окна по X. */
 export const resolveMarkerPosition = (
   anchor: MarkerAnchor,
   series: SeriesColumns[],
@@ -22,10 +22,11 @@ export const resolveMarkerPosition = (
   }
 
   if (anchor.kind === "domain") {
-    return {
-      x: scaleToRange(xScale, anchor.x),
-      y: scaleToRange(yScales[anchor.yAxis ?? "left"], anchor.y),
-    };
+    const x = scaleToRange(xScale, anchor.x);
+
+    return isInScaleRange(xScale, x, 1)
+      ? { x, y: scaleToRange(yScales[anchor.yAxis ?? "left"], anchor.y) }
+      : null;
   }
 
   const target = series.find(item => item.id === anchor.seriesId);
@@ -37,10 +38,13 @@ export const resolveMarkerPosition = (
   const { xs, ys } = target.levels[0];
   const index = nearestIndexX(xs, anchor.x);
 
-  return index < 0 || Number.isNaN(ys[index])
-    ? null
-    : {
-        x: scaleToRange(xScale, xs[index]),
-        y: scaleToRange(yScales[target.yAxis], ys[index]),
-      };
+  if (index < 0 || Number.isNaN(ys[index])) {
+    return null;
+  }
+
+  const x = scaleToRange(xScale, xs[index]);
+
+  return isInScaleRange(xScale, x, 1)
+    ? { x, y: scaleToRange(yScales[target.yAxis], ys[index]) }
+    : null;
 };

@@ -1,9 +1,13 @@
 import { Group } from "@shopify/react-native-skia";
 import React, { memo, useMemo } from "react";
 
-import { clipToPlotX, useChartGeometry, useChartSeries } from "../../core";
+import {
+  BandSizing,
+  clipToPlotX,
+  useChartGeometry,
+  useChartSeries,
+} from "../../core";
 import { resolveBarGroups } from "./bar-groups";
-import type { BarSizing } from "./bar-layout";
 import { BarSeries } from "./BarSeries";
 import type { BarLayerProps, BarValuesOptions } from "./types";
 import type { BarInputOptions } from "./useBarInput";
@@ -45,8 +49,14 @@ export const BarLayer = memo(
         ),
       [series, seriesIds],
     );
-    const sizing = useMemo<BarSizing>(
-      () => ({ barWidth, minBarWidth, maxBarWidth, gap, groupGap }),
+    const sizing = useMemo<BandSizing>(
+      () => ({
+        fixedWidth: barWidth,
+        minWidth: minBarWidth,
+        maxWidth: maxBarWidth,
+        gap,
+        groupGap,
+      }),
       [barWidth, minBarWidth, maxBarWidth, gap, groupGap],
     );
     const options = useMemo<BarInputOptions>(

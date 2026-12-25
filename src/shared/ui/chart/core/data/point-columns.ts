@@ -1,5 +1,12 @@
 import type { ChartDatum } from "../types";
 
+/** Цены свечей; недостающие заполнены ценой закрытия, у разрыва — `NaN`. */
+export interface CandleColumns {
+  opens: Float64Array;
+  highs: Float64Array;
+  lows: Float64Array;
+}
+
 /**
  * Точки колонками; разрыв — `NaN` в `ys`. В worklet-ы уходят копией памяти, а
  * не пообъектной сериализацией, — на 100 000 точек это доли миллисекунды
@@ -10,6 +17,8 @@ export interface PointColumns {
   ys: Float64Array;
   /** Низ отрезка точки: в стопке или у диапазона (`ChartDatum.low`). */
   bases?: Float64Array;
+  /** Свечи: `ys` — закрытие. */
+  candles?: CandleColumns;
 }
 
 /** Экстент точек по осям; у пустых данных — `Infinity`/`-Infinity`. */
@@ -27,6 +36,57 @@ export const EMPTY_EXTENT: PointExtent = {
   yMax: -Infinity,
 };
 
+/** Экстент готовых колонок. */
+export const columnsExtent = ({
+  xs,
+  ys,
+  bases,
+  candles,
+}: PointColumns): PointExtent => {
+  let { xMin, xMax, yMin, yMax } = EMPTY_EXTENT;
+
+  for (let index = 0; index < xs.length; index++) {
+    if (xs[index] < xMin) xMin = xs[index];
+    if (xs[index] > xMax) xMax = xs[index];
+    if (ys[index] < yMin) yMin = ys[index];
+    if (ys[index] > yMax) yMax = ys[index];
+    if (candles) {
+      if (candles.lows[index] < yMin) yMin = candles.lows[index];
+      if (candles.highs[index] > yMax) yMax = candles.highs[index];
+    }
+    if (bases) {
+      if (bases[index] < yMin) yMin = bases[index];
+      if (bases[index] > yMax) yMax = bases[index];
+    }
+  }
+
+  return { xMin, xMax, yMin, yMax };
+};
+
+const packCandles = (data: ChartDatum[], ys: Float64Array): CandleColumns => {
+  const count = data.length;
+  const opens = new Float64Array(count);
+  const highs = new Float64Array(count);
+  const lows = new Float64Array(count);
+
+  for (let index = 0; index < count; index++) {
+    const close = ys[index];
+
+    if (Number.isNaN(close)) {
+      opens[index] = highs[index] = lows[index] = NaN;
+      continue;
+    }
+
+    const { open = close, high = close, low = close } = data[index];
+
+    opens[index] = open;
+    highs[index] = Math.max(high, open, close);
+    lows[index] = Math.min(low, open, close);
+  }
+
+  return { opens, highs, lows };
+};
+
 /** Точки серии — в колонки, экстент — тем же проходом. */
 export const packPoints = (
   data: ChartDatum[],
@@ -35,8 +95,11 @@ export const packPoints = (
   const xs = new Float64Array(count);
   const ys = new Float64Array(count);
   // По первой точке: читать отсутствующее поле у каждой заметно дорого.
+  const isCandles = data[0]?.open !== undefined;
   const bases =
-    data[0]?.low === undefined ? undefined : new Float64Array(count);
+    isCandles || data[0]?.low === undefined
+      ? undefined
+      : new Float64Array(count);
   let { xMin, xMax, yMin, yMax } = EMPTY_EXTENT;
 
   for (let index = 0; index < count; index++) {
@@ -60,25 +123,14 @@ export const packPoints = (
     }
   }
 
-  return { columns: { xs, ys, bases }, extent: { xMin, xMax, yMin, yMax } };
-};
+  if (isCandles) {
+    const candles = packCandles(data, ys);
+    const columns = { xs, ys, candles };
 
-/** Экстент готовых колонок. */
-export const columnsExtent = ({ xs, ys, bases }: PointColumns): PointExtent => {
-  let { xMin, xMax, yMin, yMax } = EMPTY_EXTENT;
-
-  for (let index = 0; index < xs.length; index++) {
-    if (xs[index] < xMin) xMin = xs[index];
-    if (xs[index] > xMax) xMax = xs[index];
-    if (ys[index] < yMin) yMin = ys[index];
-    if (ys[index] > yMax) yMax = ys[index];
-    if (bases) {
-      if (bases[index] < yMin) yMin = bases[index];
-      if (bases[index] > yMax) yMax = bases[index];
-    }
+    return { columns, extent: columnsExtent(columns) };
   }
 
-  return { xMin, xMax, yMin, yMax };
+  return { columns: { xs, ys, bases }, extent: { xMin, xMax, yMin, yMax } };
 };
 
 /** Общий экстент нескольких наборов точек. */

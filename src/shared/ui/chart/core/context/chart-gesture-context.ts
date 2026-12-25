@@ -1,6 +1,8 @@
 import { createContext, useContext } from "react";
 import type { SharedValue } from "react-native-reanimated";
 
+import type { ChartTap } from "../interaction/useChartTap";
+
 /** Координаты касаний (основное + второе). */
 export interface ChartGestureContextValue {
   touchX: SharedValue<number>;
@@ -9,6 +11,8 @@ export interface ChartGestureContextValue {
   touchX2: SharedValue<number>;
   touchY2: SharedValue<number>;
   isSecondActive: SharedValue<boolean>;
+  /** Последнее нажатие — см. `useChartTapEffect`. */
+  tap: SharedValue<ChartTap | null>;
 }
 
 export const ChartGestureContext =

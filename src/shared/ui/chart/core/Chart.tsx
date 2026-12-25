@@ -2,6 +2,7 @@ import React, { FC, useCallback, useMemo, useState } from "react";
 import { LayoutChangeEvent } from "react-native";
 import {
   useCompetingGestures,
+  useExclusiveGestures,
   useSimultaneousGestures,
 } from "react-native-gesture-handler";
 import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
@@ -10,6 +11,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { ChartCanvas } from "./ChartCanvas";
 import { ChartProvider } from "./ChartProvider";
 import { useChartInteraction } from "./interaction/useChartInteraction";
+import { useChartTap } from "./interaction/useChartTap";
 import { useViewportGestures } from "./interaction/useViewportGestures";
 import {
   ChartDimensions,
@@ -143,6 +145,10 @@ export const Chart: FC<ChartProps> = ({
     failOffsetY: panFailOffsetY,
   });
 
+  const { gesture: tapGesture, tap } = useChartTap(interactive);
+  // Одиночное нажатие ждёт, не окажется ли оно двойным.
+  const tapGestures = useExclusiveGestures(navigation.doubleTap, tapGesture);
+
   const viewportGestures = useSimultaneousGestures(
     navigation.pan,
     navigation.pinch,
@@ -150,7 +156,7 @@ export const Chart: FC<ChartProps> = ({
   const gesture = useCompetingGestures(
     interaction.gesture,
     viewportGestures,
-    navigation.doubleTap,
+    tapGestures,
   );
 
   const { interacting } = viewport;
@@ -179,6 +185,7 @@ export const Chart: FC<ChartProps> = ({
       touchX2: interaction.touchX2,
       touchY2: interaction.touchY2,
       isSecondActive: interaction.isSecondActive,
+      tap,
     }),
     [
       interaction.touchX,
@@ -187,6 +194,7 @@ export const Chart: FC<ChartProps> = ({
       interaction.touchX2,
       interaction.touchY2,
       interaction.isSecondActive,
+      tap,
     ],
   );
 

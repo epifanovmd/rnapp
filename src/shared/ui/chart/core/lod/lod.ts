@@ -74,6 +74,24 @@ const takeValues = (
   return taken;
 };
 
+const takePoints = (
+  { xs, ys, bases, candles }: PointColumns,
+  indices: Int32Array,
+): PointColumns => {
+  "worklet";
+
+  return {
+    xs: takeValues(xs, indices),
+    ys: takeValues(ys, indices),
+    bases: bases && takeValues(bases, indices),
+    candles: candles && {
+      opens: takeValues(candles.opens, indices),
+      highs: takeValues(candles.highs, indices),
+      lows: takeValues(candles.lows, indices),
+    },
+  };
+};
+
 /**
  * Пирамиды min-max прореживания с общим выбором точек — по огибающей всех
  * `group`: соседние области стопки остаются встык. Каждый уровень примерно
@@ -98,13 +116,7 @@ export const buildGroupLodLevels = (
     if (indices.length >= nextLows.length) break;
 
     for (const levels of result) {
-      const { xs, ys, bases } = levels[levels.length - 1];
-
-      levels.push({
-        xs: takeValues(xs, indices),
-        ys: takeValues(ys, indices),
-        bases: bases && takeValues(bases, indices),
-      });
+      levels.push(takePoints(levels[levels.length - 1], indices));
     }
 
     const sameEdges = nextLows === nextHighs;
@@ -169,9 +181,17 @@ const decimateLine = ({ xs, ys }: PointColumns): PointColumns => {
     : { xs: nextXs.slice(0, length), ys: nextYs.slice(0, length) };
 };
 
-/** Уровни детализации одной серии; у диапазона — по обеим его границам. */
+/** Уровни детализации одной серии; у диапазона и свечей — по обеим границам. */
 export const buildLodLevels = (data: PointColumns): LodLevels => {
   "worklet";
+
+  if (data.candles) {
+    return buildGroupLodLevels(
+      [data],
+      data.candles.lows,
+      data.candles.highs,
+    )[0];
+  }
 
   if (data.bases) {
     return buildGroupLodLevels([data], data.bases, data.ys)[0];
@@ -293,7 +313,7 @@ export const visibleSlice = (
  * ни одной точки (окно между соседними) — по точкам среза за краями.
  */
 export const sliceExtent = (
-  { xs, ys, bases }: PointColumns,
+  { xs, ys, bases, candles }: PointColumns,
   slice: VisibleSlice,
   start: number,
   end: number,
@@ -309,8 +329,8 @@ export const sliceExtent = (
     const x = xs[index];
     const y = ys[index];
     const base = bases ? bases[index] : y;
-    const low = base < y ? base : y;
-    const high = base > y ? base : y;
+    const low = candles ? candles.lows[index] : base < y ? base : y;
+    const high = candles ? candles.highs[index] : base > y ? base : y;
 
     if (x >= start && x <= end) {
       if (low < min) min = low;

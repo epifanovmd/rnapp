@@ -1,5 +1,6 @@
 export * from "./useActivePointChange";
 export * from "./useActivePoints";
+export * from "./useChartTapEffect";
 export * from "./useDomain";
 export * from "./useSeriesPath";
 export * from "./useStableArray";

@@ -306,3 +306,43 @@ export const createTemperatureMiddle = (
     y: Math.round((((y ?? 0) + (low ?? 0)) / 2) * 10) / 10,
   })),
 });
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** Часовые свечи за 1000 часов и объёмы к ним (правая ось). */
+export const createCandleSeries = (
+  priceColor: string,
+  volumeColor: string,
+): IChartSeries[] => {
+  const random = createRandom(7);
+  let close = 100;
+  const candles = range(1000).map((hour): ChartDatum => {
+    const open = close;
+
+    close = Math.max(20, open + (random() - 0.49) * 3);
+
+    return {
+      x: START_DATE + hour * HOUR_MS,
+      open: round2(open),
+      high: round2(Math.max(open, close) + random() * 1.2),
+      low: round2(Math.min(open, close) - random() * 1.2),
+      y: round2(close),
+    };
+  });
+
+  return [
+    { id: "price", label: "Цена", color: priceColor, data: candles },
+    {
+      id: "volume",
+      label: "Объём",
+      color: volumeColor,
+      yAxis: "right",
+      data: candles.map(({ x, open = 0, y }) => ({
+        x,
+        y: Math.round(200 + Math.abs((y ?? 0) - open) * 300 + random() * 150),
+        // Направление свечи — для цвета столбца.
+        meta: (y ?? 0) >= open ? "up" : "down",
+      })),
+    },
+  ];
+};

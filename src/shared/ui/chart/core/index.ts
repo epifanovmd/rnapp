@@ -1,3 +1,4 @@
+export * from "./bands";
 export * from "./Chart";
 export * from "./ChartProvider";
 export * from "./context";

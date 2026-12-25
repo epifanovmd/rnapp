@@ -174,6 +174,7 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
       touchX2: interaction.touchX2,
       touchY2: interaction.touchY2,
       isSecondActive: interaction.isSecondActive,
+      tap: interaction.tap,
     }),
     [
       interaction.touchX,
@@ -182,6 +183,7 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
       interaction.touchX2,
       interaction.touchY2,
       interaction.isSecondActive,
+      interaction.tap,
     ],
   );
 

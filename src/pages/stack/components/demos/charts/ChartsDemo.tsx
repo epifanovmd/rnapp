@@ -3,11 +3,14 @@ import React, { FC } from "react";
 
 import { BarsDemo } from "./BarsDemo";
 import { BigDataDemo } from "./BigDataDemo";
+import { CandlesDemo } from "./CandlesDemo";
 import { ChartCard } from "./ChartCard";
+import { CustomMarkersDemo } from "./CustomMarkersDemo";
 import { DualAxisDemo } from "./DualAxisDemo";
 import { GapsDemo } from "./GapsDemo";
 import { LegendDemo } from "./LegendDemo";
 import { LivePriceDemo } from "./LivePriceDemo";
+import { MarkersDemo } from "./MarkersDemo";
 import { ProfitBarsDemo } from "./ProfitBarsDemo";
 import { RangeAreaDemo } from "./RangeAreaDemo";
 import { ReferenceDemo } from "./ReferenceDemo";
@@ -66,6 +69,22 @@ export const ChartsDemo: FC = () => {
           </ChartCard>
 
           <ChartCard
+            title={"Маркеры"}
+            description={"Формы, подписи и нажатие: выбранный увеличивается."}
+          >
+            <MarkersDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Свои маркеры"}
+            description={
+              "Звезда — SVG-путём (path), числа — своим содержимым на Skia (renderMarker)."
+            }
+          >
+            <CustomMarkersDemo />
+          </ChartCard>
+
+          <ChartCard
             title={"Столбцы"}
             description={
               "Серии рядом, стопкой или долями. Отдалите: соседние столбцы сливаются, а не превращаются в кашу."
@@ -79,6 +98,15 @@ export const ChartsDemo: FC = () => {
             description={"Свой цвет для убытков, подписи значений, градиент."}
           >
             <ProfitBarsDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Японские свечи"}
+            description={
+              "Объёмы — столбцами по правой оси. Отдалите: свечи сливаются в старший таймфрейм."
+            }
+          >
+            <CandlesDemo />
           </ChartCard>
 
           <ChartCard

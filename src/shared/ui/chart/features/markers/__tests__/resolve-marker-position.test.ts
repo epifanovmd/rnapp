@@ -40,6 +40,20 @@ describe("resolveMarkerPosition", () => {
     expect(resolve({ kind: "pixel", x: 1, y: 2 })).toEqual({ x: 11, y: 22 });
   });
 
+  it("точка за краем окна по X — маркера нет, на осях он не рисуется", () => {
+    expect(resolve({ kind: "domain", x: 11, y: 5 })).toBeNull();
+    expect(resolve({ kind: "domain", x: 10, y: 5 })).not.toBeNull();
+    expect(
+      resolveMarkerPosition(
+        { kind: "series", seriesId: "sum", x: 0 },
+        columns,
+        createLinearScale([1, 10], [0, 100]),
+        yScales,
+        PADDING,
+      ),
+    ).toBeNull();
+  });
+
   it("разрыв или нет серии — маркера нет", () => {
     expect(resolve({ kind: "series", seriesId: "gap", x: 0 })).toBeNull();
     expect(resolve({ kind: "series", seriesId: "none", x: 0 })).toBeNull();
