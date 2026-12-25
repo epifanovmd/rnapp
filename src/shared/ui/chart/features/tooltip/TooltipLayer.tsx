@@ -1,9 +1,13 @@
 import { Group, RoundedRect } from "@shopify/react-native-skia";
-import React, { useMemo } from "react";
-import { useAnimatedReaction, useDerivedValue } from "react-native-reanimated";
+import React, { useCallback, useMemo } from "react";
+import {
+  useAnimatedReaction,
+  useDerivedValue,
+  useSharedValue,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import type { ChartLayerComponent, IChartSeries } from "../../core";
+import type { ChartLayerComponent } from "../../core";
 import {
   LABEL_PADDING_X,
   LABEL_PADDING_Y,
@@ -13,7 +17,13 @@ import {
   useChartGeometry,
   useChartGesture,
   useChartSeries,
+  useIndicesEffect,
 } from "../../core";
+import {
+  buildTooltipContent,
+  EMPTY_TOOLTIP,
+  TooltipContent,
+} from "./tooltip-content";
 import { TooltipRow } from "./TooltipRow";
 import type { ActiveTooltipPoint, TooltipLayerProps } from "./types";
 
@@ -26,22 +36,6 @@ const defaultFormatRow = (point: ActiveTooltipPoint) => {
     ? `${point.series.label ?? point.series.id}: ${label} (x=${x}, y=${y})`
     : `${point.series.label ?? point.series.id}: x=${x}, y=${y}`;
 };
-
-const collectPoints = (
-  series: IChartSeries[],
-  index: number,
-  touch: ActiveTooltipPoint["touch"],
-): ActiveTooltipPoint[] =>
-  index < 0
-    ? []
-    : series
-        .filter(item => item.data[index] !== undefined)
-        .map(item => ({
-          series: item,
-          datum: item.data[index],
-          color: item.color,
-          touch,
-        }));
 
 export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   visible = true,
@@ -61,55 +55,58 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   const { dimensions, xScale, yScale } = useChartGeometry();
   const { touchX, touchY, isActive, touchX2, touchY2, isSecondActive } =
     useChartGesture();
-  const { activeIndices, activeIndices2, jsIndices, jsIndices2 } =
-    useChartActiveIndices();
+  const { activeIndices, activeIndices2 } = useChartActiveIndices();
 
   const font = useMemo(
     () => matchChartFont(fontFamily, fontSize),
     [fontFamily, fontSize],
   );
 
-  const activeIndex = jsIndices[0] ?? -1;
-  const activeIndex2 = jsIndices2[0] ?? -1;
-  const secondIndex = showSecondTouch ? activeIndex2 : -1;
-
-  const points: ActiveTooltipPoint[] = useMemo(() => {
-    const primary = collectPoints(series, activeIndex, "primary");
-    const secondary = collectPoints(series, secondIndex, "secondary");
-
-    return secondIndex >= 0 && secondIndex < activeIndex
-      ? [...secondary, ...primary]
-      : [...primary, ...secondary];
-  }, [series, activeIndex, secondIndex]);
-
+  const content = useSharedValue<TooltipContent>(EMPTY_TOOLTIP);
   const rowHeight = fontSize + 6;
 
-  const rows = useMemo(
-    () =>
-      points.map(point => ({
-        id: `${point.touch}-${point.series.id}`,
-        text: formatRow(point),
-        color: point.color,
-      })),
-    [points, formatRow],
+  const pair = useDerivedValue(
+    () => [
+      activeIndices.value[0] ?? -1,
+      showSecondTouch ? (activeIndices2.value[0] ?? -1) : -1,
+    ],
+    [activeIndices, activeIndices2, showSecondTouch],
   );
 
-  const metrics = font ? rows.map(row => font.measureText(row.text)) : [];
-  const textWidth = metrics.reduce((max, m) => Math.max(max, m.width), 0);
-  const boxWidth = textWidth + DOT_RADIUS * 2 + LABEL_PADDING_X * 3;
-  const boxHeight = Math.max(rows.length, 1) * rowHeight + LABEL_PADDING_Y * 2;
+  const updateContent = useCallback(
+    (indices: number[]) => {
+      if (!font) return;
+
+      content.value = buildTooltipContent(
+        series,
+        indices[0] ?? -1,
+        indices[1] ?? -1,
+        { font, formatRow },
+      );
+    },
+    [content, series, font, formatRow],
+  );
+
+  useIndicesEffect(pair, updateContent, visible);
+
+  const boxWidth = useDerivedValue(
+    () => content.value.textWidth + DOT_RADIUS * 2 + LABEL_PADDING_X * 3,
+    [content],
+  );
+  const boxHeight = useDerivedValue(
+    () =>
+      Math.max(content.value.rows.length, 1) * rowHeight + LABEL_PADDING_Y * 2,
+    [content, rowHeight],
+  );
 
   const anchorPoint = useDerivedValue(() => {
     const resolve = (index: number, x: number, y: number) => {
-      const target =
-        anchorToPoint && index >= 0
-          ? seriesShared.value[0]?.data[index]
-          : undefined;
+      const columns = seriesShared.value[0]?.levels[0];
 
-      return target
+      return anchorToPoint && columns && index >= 0 && index < columns.xs.length
         ? {
-            x: scaleToRange(xScale.value, target.x),
-            y: scaleToRange(yScale.value, target.y),
+            x: scaleToRange(xScale.value, columns.xs[index]),
+            y: scaleToRange(yScale.value, columns.ys[index]),
           }
         : { x, y };
     };
@@ -150,7 +147,7 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
     const minLeft = dimensions.padding.left;
     const maxLeft = Math.max(
       minLeft,
-      dimensions.width - dimensions.padding.right - boxWidth,
+      dimensions.width - dimensions.padding.right - boxWidth.value,
     );
 
     if (placement === "top-left") {
@@ -162,17 +159,17 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
     }
 
     if (placement === "above-left") {
-      const leftOfFinger = anchorPoint.value.x - boxWidth - offset;
+      const leftOfFinger = anchorPoint.value.x - boxWidth.value - offset;
       const x =
         leftOfFinger >= minLeft ? leftOfFinger : anchorPoint.value.x + offset;
 
       return Math.min(Math.max(x, minLeft), maxLeft);
     }
 
-    let rawLeft = anchorPoint.value.x - boxWidth / 2;
+    let rawLeft = anchorPoint.value.x - boxWidth.value / 2;
 
     if (side === "left") {
-      rawLeft = anchorPoint.value.x - boxWidth - offset;
+      rawLeft = anchorPoint.value.x - boxWidth.value - offset;
     } else if (side === "right") {
       rawLeft = anchorPoint.value.x + offset;
     }
@@ -184,7 +181,7 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
     const minTop = dimensions.padding.top;
     const maxTop = Math.max(
       minTop,
-      dimensions.height - dimensions.padding.bottom - boxHeight,
+      dimensions.height - dimensions.padding.bottom - boxHeight.value,
     );
 
     if (placement === "top-left" || placement === "top-right") {
@@ -192,15 +189,15 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
     }
 
     if (placement === "above-left") {
-      const aboveFinger = anchorPoint.value.y - boxHeight - offset;
+      const aboveFinger = anchorPoint.value.y - boxHeight.value - offset;
 
       return Math.min(Math.max(aboveFinger, minTop), maxTop);
     }
 
-    let rawTop = anchorPoint.value.y - boxHeight / 2;
+    let rawTop = anchorPoint.value.y - boxHeight.value / 2;
 
     if (side === "top") {
-      rawTop = anchorPoint.value.y - boxHeight - offset;
+      rawTop = anchorPoint.value.y - boxHeight.value - offset;
     } else if (side === "bottom") {
       rawTop = anchorPoint.value.y + offset;
     }
@@ -209,9 +206,14 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   }, [anchorPoint, boxHeight, placement, side, offset, dimensions]);
 
   const opacity = useDerivedValue(
-    () => (isActive.value && rows.length > 0 ? 1 : 0),
-    [isActive, rows.length],
+    () => (isActive.value && content.value.rows.length > 0 ? 1 : 0),
+    [isActive, content],
   );
+  const transform = useDerivedValue(
+    () => [{ translateX: boxX.value }, { translateY: boxY.value }],
+    [boxX, boxY],
+  );
+  const slotCount = series.length * (showSecondTouch ? 2 : 1);
 
   useAnimatedReaction(
     () => isActive.value,
@@ -228,23 +230,20 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   }
 
   return (
-    <Group opacity={opacity}>
+    <Group opacity={opacity} transform={transform}>
       <RoundedRect
-        x={boxX}
-        y={boxY}
+        x={0}
+        y={0}
         width={boxWidth}
         height={boxHeight}
         r={8}
         color={backgroundColor}
       />
-      {rows.map((row, index) => (
+      {Array.from({ length: slotCount }, (_, index) => (
         <TooltipRow
-          key={row.id}
+          key={index}
           index={index}
-          boxX={boxX}
-          boxY={boxY}
-          text={row.text}
-          dotColor={row.color}
+          content={content}
           font={font}
           fontSize={fontSize}
           textColor={textColor}

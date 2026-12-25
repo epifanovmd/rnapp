@@ -1,8 +1,13 @@
 import { DashPathEffect, Group, Line, vec } from "@shopify/react-native-skia";
-import React from "react";
-import { useDerivedValue } from "react-native-reanimated";
+import React, { useCallback } from "react";
+import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
-import { scaleToRange } from "../../core";
+import { scaleToRange, useIndicesEffect } from "../../core";
+import {
+  buildCrosshairLabels,
+  CrosshairLabels,
+  EMPTY_CROSSHAIR_LABELS,
+} from "./crosshair-labels";
 import { CrosshairSeriesIndicator } from "./CrosshairSeriesIndicator";
 import { CrosshairXLabel } from "./CrosshairXLabel";
 import type { CrosshairLineProps } from "./types";
@@ -17,7 +22,6 @@ export const CrosshairLine = React.memo(
     touchX,
     active,
     activeIndices,
-    jsIndices,
     color,
     strokeWidth,
     markerRadius,
@@ -39,14 +43,39 @@ export const CrosshairLine = React.memo(
     labelBackground,
     labelTextColor,
   }: CrosshairLineProps) => {
-    const referenceData = series[0]?.data ?? [];
+    const labels = useSharedValue<CrosshairLabels>(EMPTY_CROSSHAIR_LABELS);
+
+    const updateLabels = useCallback(
+      (indices: number[]) => {
+        labels.value = buildCrosshairLabels(series, indices, {
+          font,
+          formatX: showXLabel ? xLabelFormatter : undefined,
+          formatY: showYLabels ? yLabelFormatter : undefined,
+        });
+      },
+      [
+        labels,
+        series,
+        font,
+        showXLabel,
+        xLabelFormatter,
+        showYLabels,
+        yLabelFormatter,
+      ],
+    );
+
+    useIndicesEffect(activeIndices, updateLabels, showXLabel || showYLabels);
+
+    const xLabel = useDerivedValue(() => labels.value.x, [labels]);
 
     const snappedX = useDerivedValue(() => {
       const index = activeIndices.value[0] ?? -1;
       const target =
-        index >= 0 ? seriesShared.value[0]?.data[index] : undefined;
+        index >= 0 ? seriesShared.value[0]?.levels[0].xs[index] : undefined;
 
-      return target ? scaleToRange(xScale.value, target.x) : touchX.value;
+      return target === undefined
+        ? touchX.value
+        : scaleToRange(xScale.value, target);
     }, [activeIndices, seriesShared, xScale, touchX]);
 
     const verticalP1 = useDerivedValue(
@@ -60,13 +89,6 @@ export const CrosshairLine = React.memo(
     );
 
     const opacity = useDerivedValue(() => (active.value ? 1 : 0), [active]);
-
-    const activeIndex = jsIndices[0] ?? -1;
-
-    const xLabelText =
-      showXLabel && activeIndex >= 0 && referenceData[activeIndex]
-        ? xLabelFormatter(referenceData[activeIndex].x)
-        : "";
 
     const left = dimensions.padding.left;
     const right = dimensions.width - dimensions.padding.right;
@@ -86,9 +108,8 @@ export const CrosshairLine = React.memo(
         {series.map((item, index) => (
           <CrosshairSeriesIndicator
             key={item.id}
-            series={item}
             seriesIndex={index}
-            jsIndex={jsIndices[index] ?? -1}
+            labels={labels}
             seriesShared={seriesShared}
             activeIndices={activeIndices}
             xScale={xScale}
@@ -107,14 +128,13 @@ export const CrosshairLine = React.memo(
             labelSide={labelSideY}
             showLabel={showYLabels}
             labelPosition={yLabelPosition}
-            labelFormatter={yLabelFormatter}
             font={font}
             fontSize={fontSize}
             labelBackground={labelBackground}
             labelTextColor={labelTextColor}
           />
         ))}
-        {showXLabel && xLabelText !== "" && (
+        {showXLabel && (
           <CrosshairXLabel
             anchorX={snappedX}
             edgeY={
@@ -126,7 +146,7 @@ export const CrosshairLine = React.memo(
             labelSide={labelSideX}
             canvasWidth={dimensions.width}
             canvasHeight={dimensions.height}
-            text={xLabelText}
+            label={xLabel}
             font={font}
             fontSize={fontSize}
             background={labelBackground}

@@ -1,25 +1,22 @@
 import { DashPathEffect, Path } from "@shopify/react-native-skia";
 import React, { FC } from "react";
-import {
-  DerivedValue,
-  SharedValue,
-  useDerivedValue,
-} from "react-native-reanimated";
+import { SharedValue, useDerivedValue } from "react-native-reanimated";
 
-import type { IChartSeries, PixelPoint } from "../../core";
+import type { SeriesColumns } from "../../core";
 import {
-  buildLinePathFromPoints,
   CurveType,
+  emptyPath,
+  projectLine,
   TrendColorMap,
   TrendCompareMode,
+  useChartGeometry,
+  useSeriesPath,
   useTrendColor,
 } from "../../core";
 
 export interface LineSeriesPathProps {
   seriesId: string;
-  seriesShared: SharedValue<IChartSeries[]>;
-  /** Точки видимого среза серии в пиксельных координатах. */
-  geometry: DerivedValue<Record<string, PixelPoint[]>>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   curve: CurveType;
   color: string;
   /** Красить по тренду вместо `color`. */
@@ -37,7 +34,6 @@ export interface LineSeriesPathProps {
 export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   seriesId,
   seriesShared,
-  geometry,
   curve,
   color,
   colorByTrend,
@@ -48,9 +44,14 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   strokeJoin,
   dashIntervals,
 }) => {
+  const { xScale, yScale } = useChartGeometry();
+  const chunk = useSeriesPath(seriesId, curve);
   const path = useDerivedValue(
-    () => buildLinePathFromPoints(geometry.value[seriesId] ?? [], curve),
-    [geometry, seriesId, curve],
+    () =>
+      chunk.value
+        ? projectLine(chunk.value, xScale.value, yScale.value)
+        : emptyPath(),
+    [chunk, xScale, yScale],
   );
 
   const lineColor = useTrendColor({

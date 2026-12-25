@@ -1,5 +1,3 @@
-import type { ChartDatum } from "../types";
-
 export type TrendCompareMode = "first" | "previous" | "sma-3" | "sma-5";
 export type TrendDirection = "up" | "down" | "flat";
 export type TrendColorMap = Record<TrendDirection, string>;
@@ -11,12 +9,12 @@ const compareTwoValues = (last: number, base: number): TrendDirection => {
 };
 
 const computeSmaTrend = (
-  data: ChartDatum[],
+  ys: ArrayLike<number>,
   window: number,
 ): TrendDirection | null => {
   "worklet";
 
-  if (data.length < window * 2) {
+  if (ys.length < window * 2) {
     return null;
   }
 
@@ -24,8 +22,8 @@ const computeSmaTrend = (
   let previousSum = 0;
 
   for (let i = 0; i < window; i++) {
-    currentSum += data[data.length - 1 - i].y;
-    previousSum += data[data.length - 1 - window - i].y;
+    currentSum += ys[ys.length - 1 - i];
+    previousSum += ys[ys.length - 1 - window - i];
   }
 
   return compareTwoValues(currentSum / window, previousSum / window);
@@ -40,23 +38,23 @@ const computeSmaTrend = (
  * - `"sma-5"` — скользящее среднее последних 5 точек против предыдущих 5.
  */
 export const computeTrendDirection = (
-  data: ChartDatum[],
+  ys: ArrayLike<number>,
   compare: TrendCompareMode,
 ): TrendDirection | null => {
   "worklet";
 
-  if (data.length < 2) {
+  if (ys.length < 2) {
     return null;
   }
 
   switch (compare) {
     case "first":
-      return compareTwoValues(data[data.length - 1].y, data[0].y);
+      return compareTwoValues(ys[ys.length - 1], ys[0]);
     case "previous":
-      return compareTwoValues(data[data.length - 1].y, data[data.length - 2].y);
+      return compareTwoValues(ys[ys.length - 1], ys[ys.length - 2]);
     case "sma-3":
-      return computeSmaTrend(data, 3);
+      return computeSmaTrend(ys, 3);
     case "sma-5":
-      return computeSmaTrend(data, 5);
+      return computeSmaTrend(ys, 5);
   }
 };

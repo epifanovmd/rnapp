@@ -1,6 +1,6 @@
+import type { PointColumns } from "../../data/point-columns";
 import {
   buildLodLevels,
-  LodPoint,
   lowerBoundX,
   nearestIndexX,
   sliceExtent,
@@ -8,8 +8,10 @@ import {
   visibleSlice,
 } from "../lod";
 
-const line = (count: number, y = (x: number) => x): LodPoint[] =>
-  Array.from({ length: count }, (_, x) => ({ x, y: y(x) }));
+const line = (count: number, y = (x: number) => x): PointColumns => ({
+  xs: Float64Array.from({ length: count }, (_, x) => x),
+  ys: Float64Array.from({ length: count }, (_, x) => y(x)),
+});
 
 describe("buildLodLevels", () => {
   it("уровень 0 — исходные данные без копии", () => {
@@ -23,12 +25,12 @@ describe("buildLodLevels", () => {
 
     expect(levels.length).toBeGreaterThan(5);
     for (let index = 1; index < levels.length; index++) {
-      expect(levels[index].length).toBeLessThanOrEqual(
+      expect(levels[index].xs.length).toBeLessThanOrEqual(
         // Неполная последняя корзина даёт до двух точек.
-        Math.ceil(levels[index - 1].length / 2) + 1,
+        Math.ceil(levels[index - 1].xs.length / 2) + 1,
       );
     }
-    expect(levels[levels.length - 1].length).toBeLessThanOrEqual(128);
+    expect(levels[levels.length - 1].xs.length).toBeLessThanOrEqual(128);
   });
 
   it("пики сохраняются на всех уровнях", () => {
@@ -36,8 +38,8 @@ describe("buildLodLevels", () => {
     const levels = buildLodLevels(data);
 
     for (const level of levels) {
-      expect(Math.max(...level.map(point => point.y))).toBe(1000);
-      expect(Math.min(...level.map(point => point.y))).toBe(-1000);
+      expect(Math.max(...level.ys)).toBe(1000);
+      expect(Math.min(...level.ys)).toBe(-1000);
     }
   });
 
@@ -45,31 +47,31 @@ describe("buildLodLevels", () => {
     const levels = buildLodLevels(line(3000, x => Math.sin(x)));
 
     for (const level of levels) {
-      for (let index = 1; index < level.length; index++) {
-        expect(level[index].x).toBeGreaterThan(level[index - 1].x);
+      for (let index = 1; index < level.xs.length; index++) {
+        expect(level.xs[index]).toBeGreaterThan(level.xs[index - 1]);
       }
     }
   });
 });
 
 describe("поиск по X", () => {
-  const points = [0, 10, 20, 30].map(x => ({ x, y: 0 }));
+  const xs = Float64Array.of(0, 10, 20, 30);
 
   it("lowerBoundX / upperBoundX", () => {
-    expect(lowerBoundX(points, 15)).toBe(2);
-    expect(lowerBoundX(points, 20)).toBe(2);
-    expect(lowerBoundX(points, 99)).toBe(4);
-    expect(upperBoundX(points, 15)).toBe(1);
-    expect(upperBoundX(points, 20)).toBe(2);
-    expect(upperBoundX(points, -1)).toBe(-1);
+    expect(lowerBoundX(xs, 15)).toBe(2);
+    expect(lowerBoundX(xs, 20)).toBe(2);
+    expect(lowerBoundX(xs, 99)).toBe(4);
+    expect(upperBoundX(xs, 15)).toBe(1);
+    expect(upperBoundX(xs, 20)).toBe(2);
+    expect(upperBoundX(xs, -1)).toBe(-1);
   });
 
   it("nearestIndexX", () => {
-    expect(nearestIndexX(points, 14)).toBe(1);
-    expect(nearestIndexX(points, 16)).toBe(2);
-    expect(nearestIndexX(points, 15)).toBe(1);
-    expect(nearestIndexX(points, 100)).toBe(3);
-    expect(nearestIndexX([], 1)).toBe(-1);
+    expect(nearestIndexX(xs, 14)).toBe(1);
+    expect(nearestIndexX(xs, 16)).toBe(2);
+    expect(nearestIndexX(xs, 15)).toBe(1);
+    expect(nearestIndexX(xs, 100)).toBe(3);
+    expect(nearestIndexX(new Float64Array(0), 1)).toBe(-1);
   });
 });
 
@@ -110,7 +112,7 @@ describe("visibleSlice", () => {
   });
 
   it("без данных — null", () => {
-    expect(visibleSlice([[]], 0, 1, 10)).toBeNull();
+    expect(visibleSlice([line(0)], 0, 1, 10)).toBeNull();
   });
 });
 

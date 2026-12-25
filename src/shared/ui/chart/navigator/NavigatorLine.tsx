@@ -1,6 +1,8 @@
-import { Path, Skia, SkPath } from "@shopify/react-native-skia";
+import { Path, SkPath } from "@shopify/react-native-skia";
 import React, { FC } from "react";
 import { DerivedValue, useDerivedValue } from "react-native-reanimated";
+
+import { emptyPath } from "../core";
 
 interface NavigatorLineProps {
   index: number;
@@ -15,7 +17,7 @@ export const NavigatorLine: FC<NavigatorLineProps> = ({
   color,
 }) => {
   const path = useDerivedValue(
-    () => paths.value[index] ?? Skia.PathBuilder.Make().detach(),
+    () => paths.value[index] ?? emptyPath(),
     [paths, index],
   );
 

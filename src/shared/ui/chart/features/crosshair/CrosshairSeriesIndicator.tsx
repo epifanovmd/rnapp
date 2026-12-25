@@ -2,15 +2,17 @@ import { Circle, DashPathEffect, Line, vec } from "@shopify/react-native-skia";
 import React from "react";
 import { useDerivedValue } from "react-native-reanimated";
 
-import { scaleToRange } from "../../core";
+import { EMPTY_CHIP, scaleToRange } from "../../core";
 import { CrosshairYLabel } from "./CrosshairYLabel";
 import type { CrosshairSeriesIndicatorProps } from "./types";
 
+/** Одна ссылка без касания: прокрутка окна не будит линии и подписи. */
+const HIDDEN_POINT = { x: 0, y: 0 };
+
 export const CrosshairSeriesIndicator = React.memo(
   ({
-    series,
     seriesIndex,
-    jsIndex,
+    labels,
     seriesShared,
     activeIndices,
     xScale,
@@ -29,7 +31,6 @@ export const CrosshairSeriesIndicator = React.memo(
     labelSide,
     showLabel,
     labelPosition,
-    labelFormatter,
     font,
     fontSize,
     labelBackground,
@@ -37,15 +38,14 @@ export const CrosshairSeriesIndicator = React.memo(
   }: CrosshairSeriesIndicatorProps) => {
     const point = useDerivedValue(() => {
       const index = activeIndices.value[seriesIndex] ?? -1;
-      const target =
-        index >= 0 ? seriesShared.value[seriesIndex]?.data[index] : undefined;
+      const columns = seriesShared.value[seriesIndex]?.levels[0];
 
-      return target
-        ? vec(
-            scaleToRange(xScale.value, target.x),
-            scaleToRange(yScale.value, target.y),
-          )
-        : vec(0, 0);
+      return columns && index >= 0 && index < columns.xs.length
+        ? {
+            x: scaleToRange(xScale.value, columns.xs[index]),
+            y: scaleToRange(yScale.value, columns.ys[index]),
+          }
+        : HIDDEN_POINT;
     }, [activeIndices, seriesShared, xScale, yScale, seriesIndex]);
 
     const horizontalP1 = useDerivedValue(
@@ -58,10 +58,10 @@ export const CrosshairSeriesIndicator = React.memo(
       [point, right],
     );
 
-    const labelText =
-      showLabel && jsIndex >= 0 && series.data[jsIndex]
-        ? labelFormatter(series.data[jsIndex].y, series)
-        : "";
+    const label = useDerivedValue(
+      () => labels.value.y[seriesIndex] ?? EMPTY_CHIP,
+      [labels, seriesIndex],
+    );
 
     const horizontalColor = horizontalLineColor ?? color;
 
@@ -78,7 +78,7 @@ export const CrosshairSeriesIndicator = React.memo(
           </Line>
         )}
         {showMarker && <Circle c={point} r={radius} color={color} />}
-        {showLabel && labelText !== "" && (
+        {showLabel && (
           <CrosshairYLabel
             anchorPoint={point}
             edgeX={labelPosition === "right" ? right : left}
@@ -86,7 +86,7 @@ export const CrosshairSeriesIndicator = React.memo(
             canvasHeight={canvasHeight}
             position={labelPosition}
             labelSide={labelSide}
-            text={labelText}
+            label={label}
             font={font}
             fontSize={fontSize}
             background={labelBackground}

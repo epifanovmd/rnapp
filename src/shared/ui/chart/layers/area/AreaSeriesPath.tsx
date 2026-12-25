@@ -6,21 +6,22 @@ import {
   useDerivedValue,
 } from "react-native-reanimated";
 
-import type { IChartSeries, PixelPoint } from "../../core";
+import type { SeriesColumns } from "../../core";
 import {
-  buildAreaPathFromPoints,
   CurveType,
+  emptyPath,
+  projectArea,
   TrendColorMap,
   TrendCompareMode,
+  useChartGeometry,
+  useSeriesPath,
   useTrendColor,
   withOpacity,
 } from "../../core";
 
 export interface AreaSeriesPathProps {
   seriesId: string;
-  seriesShared: SharedValue<IChartSeries[]>;
-  /** Точки серии в пиксельных координатах. */
-  geometry: DerivedValue<Record<string, PixelPoint[]>>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   curve: CurveType;
   /** Y-координата базовой линии (px). */
   baselineY: DerivedValue<number>;
@@ -41,7 +42,6 @@ export interface AreaSeriesPathProps {
 export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   seriesId,
   seriesShared,
-  geometry,
   curve,
   baselineY,
   color,
@@ -53,14 +53,14 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   gradientTop,
   gradientBottom,
 }) => {
+  const { xScale, yScale } = useChartGeometry();
+  const chunk = useSeriesPath(seriesId, curve);
   const path = useDerivedValue(
     () =>
-      buildAreaPathFromPoints(
-        geometry.value[seriesId] ?? [],
-        curve,
-        baselineY.value,
-      ),
-    [geometry, seriesId, curve, baselineY],
+      chunk.value
+        ? projectArea(chunk.value, xScale.value, yScale.value, baselineY.value)
+        : emptyPath(),
+    [chunk, xScale, yScale, baselineY],
   );
 
   const areaColor = useTrendColor({

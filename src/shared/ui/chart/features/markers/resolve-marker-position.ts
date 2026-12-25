@@ -1,11 +1,11 @@
-import type { ChartPadding, IChartSeries, LinearScale } from "../../core";
+import type { ChartPadding, LinearScale, SeriesColumns } from "../../core";
 import { nearestIndexX, scaleToRange } from "../../core";
 import type { MarkerAnchor } from "./types";
 
 /** Разрешает MarkerAnchor в пиксельные координаты или null. */
 export const resolveMarkerPosition = (
   anchor: MarkerAnchor,
-  series: IChartSeries[],
+  series: SeriesColumns[],
   xScale: LinearScale,
   yScale: LinearScale,
   padding: ChartPadding,
@@ -25,12 +25,17 @@ export const resolveMarkerPosition = (
 
   const target = series.find(item => item.id === anchor.seriesId);
 
-  if (!target || target.data.length === 0) {
+  if (!target) {
     return null;
   }
 
-  const index = nearestIndexX(target.data, anchor.x);
-  const datum = target.data[index];
+  const { xs, ys } = target.levels[0];
+  const index = nearestIndexX(xs, anchor.x);
 
-  return { x: scaleToRange(xScale, datum.x), y: scaleToRange(yScale, datum.y) };
+  return index < 0
+    ? null
+    : {
+        x: scaleToRange(xScale, xs[index]),
+        y: scaleToRange(yScale, ys[index]),
+      };
 };

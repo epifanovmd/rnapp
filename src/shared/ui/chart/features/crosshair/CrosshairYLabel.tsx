@@ -1,6 +1,6 @@
 import { Group, RoundedRect, Text } from "@shopify/react-native-skia";
-import React, { FC, useMemo } from "react";
-import { SharedValue, useDerivedValue } from "react-native-reanimated";
+import React from "react";
+import { useDerivedValue } from "react-native-reanimated";
 
 import { LABEL_GAP, LABEL_PADDING_X, LABEL_PADDING_Y } from "../../core";
 import type { CrosshairYLabelProps } from "./types";
@@ -13,28 +13,33 @@ export const CrosshairYLabel = React.memo(
     position,
     labelSide = "out",
     canvasHeight,
-    text,
+    label,
     font,
     fontSize,
     background,
     textColor,
   }: CrosshairYLabelProps) => {
-    const metrics = useMemo(() => font.measureText(text), [font, text]);
-    const boxWidth = metrics.width + LABEL_PADDING_X * 2;
+    const text = useDerivedValue(() => label.value.text, [label]);
+    const opacity = useDerivedValue(() => (label.value.text ? 1 : 0), [label]);
+    const boxWidth = useDerivedValue(
+      () => label.value.width + LABEL_PADDING_X * 2,
+      [label],
+    );
     const boxHeight = fontSize + LABEL_PADDING_Y * 2;
     const isIn = labelSide === "in";
-    const rawBoxX =
-      position === "right"
-        ? isIn
-          ? edgeX - boxWidth - LABEL_GAP
-          : edgeX + LABEL_GAP
-        : isIn
-          ? edgeX + LABEL_GAP
-          : edgeX - boxWidth - LABEL_GAP;
-    const boxX = Math.min(
-      Math.max(rawBoxX, 0),
-      Math.max(canvasWidth - boxWidth, 0),
-    );
+    // Ящик растёт от края: наружу или внутрь графика.
+    const growsLeft = (position === "right") === isIn;
+    const boxX = useDerivedValue(() => {
+      const raw = growsLeft
+        ? edgeX - boxWidth.value - LABEL_GAP
+        : edgeX + LABEL_GAP;
+
+      return Math.min(
+        Math.max(raw, 0),
+        Math.max(canvasWidth - boxWidth.value, 0),
+      );
+    }, [growsLeft, edgeX, boxWidth, canvasWidth]);
+    const textX = useDerivedValue(() => boxX.value + LABEL_PADDING_X, [boxX]);
 
     const maxTop = Math.max(0, canvasHeight - boxHeight);
 
@@ -53,7 +58,7 @@ export const CrosshairYLabel = React.memo(
     );
 
     return (
-      <Group>
+      <Group opacity={opacity}>
         <RoundedRect
           x={boxX}
           y={boxY}
@@ -62,13 +67,7 @@ export const CrosshairYLabel = React.memo(
           r={4}
           color={background}
         />
-        <Text
-          x={boxX + LABEL_PADDING_X}
-          y={textY}
-          text={text}
-          font={font}
-          color={textColor}
-        />
+        <Text x={textX} y={textY} text={text} font={font} color={textColor} />
       </Group>
     );
   },

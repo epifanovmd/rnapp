@@ -1,11 +1,7 @@
-/** Точка уровня детализации: координаты в домене. */
-export interface LodPoint {
-  x: number;
-  y: number;
-}
+import type { PointColumns } from "../data/point-columns";
 
 /** Уровни детализации серии: `[0]` — исходные данные, далее каждый вдвое реже. */
-export type LodLevels = LodPoint[][];
+export type LodLevels = PointColumns[];
 
 /** Видимый срез уровня: индексы включительно, с одной точкой за каждым краем. */
 export interface VisibleSlice {
@@ -21,31 +17,51 @@ const MIN_LEVEL_LENGTH = 64;
 const BUCKET = 4;
 
 /** Следующий уровень: min-max каждой корзины — пики не теряются. */
-const decimate = (points: LodPoint[]): LodPoint[] => {
+const decimate = ({ xs, ys }: PointColumns): PointColumns => {
   "worklet";
 
-  const result: LodPoint[] = [];
+  const count = xs.length;
+  const capacity = Math.ceil(count / BUCKET) * 2;
+  const nextXs = new Float64Array(capacity);
+  const nextYs = new Float64Array(capacity);
+  let length = 0;
 
-  for (let start = 0; start < points.length; start += BUCKET) {
-    const end = Math.min(start + BUCKET, points.length);
+  for (let start = 0; start < count; start += BUCKET) {
+    const end = Math.min(start + BUCKET, count);
     let minIndex = start;
     let maxIndex = start;
+    let min = ys[start];
+    let max = min;
 
     for (let index = start + 1; index < end; index++) {
-      if (points[index].y < points[minIndex].y) minIndex = index;
-      if (points[index].y > points[maxIndex].y) maxIndex = index;
+      const y = ys[index];
+
+      if (y < min) {
+        min = y;
+        minIndex = index;
+      }
+      if (y > max) {
+        max = y;
+        maxIndex = index;
+      }
     }
 
-    if (minIndex === maxIndex) {
-      result.push(points[minIndex]);
-    } else if (minIndex < maxIndex) {
-      result.push(points[minIndex], points[maxIndex]);
-    } else {
-      result.push(points[maxIndex], points[minIndex]);
+    const first = Math.min(minIndex, maxIndex);
+
+    nextXs[length] = xs[first];
+    nextYs[length++] = ys[first];
+
+    if (minIndex !== maxIndex) {
+      const second = Math.max(minIndex, maxIndex);
+
+      nextXs[length] = xs[second];
+      nextYs[length++] = ys[second];
     }
   }
 
-  return result;
+  return length === capacity
+    ? { xs: nextXs, ys: nextYs }
+    : { xs: nextXs.slice(0, length), ys: nextYs.slice(0, length) };
 };
 
 /**
@@ -53,33 +69,34 @@ const decimate = (points: LodPoint[]): LodPoint[] => {
  * предыдущего, пока не станет короче `MIN_LEVEL_LENGTH * 2`. Сумма длин
  * уровней ≈ длина данных; строится один раз на смену данных.
  */
-export const buildLodLevels = (data: LodPoint[]): LodLevels => {
+export const buildLodLevels = (data: PointColumns): LodLevels => {
   "worklet";
 
   const levels: LodLevels = [data];
+  let previous = data;
 
-  while (levels[levels.length - 1].length > MIN_LEVEL_LENGTH * 2) {
-    const previous = levels[levels.length - 1];
+  while (previous.xs.length > MIN_LEVEL_LENGTH * 2) {
     const next = decimate(previous);
 
-    if (next.length >= previous.length) break;
+    if (next.xs.length >= previous.xs.length) break;
     levels.push(next);
+    previous = next;
   }
 
   return levels;
 };
 
 /** Первый индекс точки с `x >= value` (длина массива, если таких нет). */
-export const lowerBoundX = (points: LodPoint[], value: number): number => {
+export const lowerBoundX = (xs: Float64Array, value: number): number => {
   "worklet";
 
   let low = 0;
-  let high = points.length;
+  let high = xs.length;
 
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
 
-    if (points[mid].x < value) {
+    if (xs[mid] < value) {
       low = mid + 1;
     } else {
       high = mid;
@@ -90,16 +107,16 @@ export const lowerBoundX = (points: LodPoint[], value: number): number => {
 };
 
 /** Последний индекс точки с `x <= value` (-1, если таких нет). */
-export const upperBoundX = (points: LodPoint[], value: number): number => {
+export const upperBoundX = (xs: Float64Array, value: number): number => {
   "worklet";
 
   let low = 0;
-  let high = points.length;
+  let high = xs.length;
 
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
 
-    if (points[mid].x <= value) {
+    if (xs[mid] <= value) {
       low = mid + 1;
     } else {
       high = mid;
@@ -110,19 +127,19 @@ export const upperBoundX = (points: LodPoint[], value: number): number => {
 };
 
 /** Индекс ближайшей по X точки (-1 для пустого массива). */
-export const nearestIndexX = (points: LodPoint[], value: number): number => {
+export const nearestIndexX = (xs: Float64Array, value: number): number => {
   "worklet";
 
-  if (points.length === 0) {
+  if (xs.length === 0) {
     return -1;
   }
 
-  const index = lowerBoundX(points, value);
+  const index = lowerBoundX(xs, value);
 
-  if (index >= points.length) return points.length - 1;
+  if (index >= xs.length) return xs.length - 1;
   if (
     index > 0 &&
-    Math.abs(points[index - 1].x - value) <= Math.abs(points[index].x - value)
+    Math.abs(xs[index - 1] - value) <= Math.abs(xs[index] - value)
   ) {
     return index - 1;
   }
@@ -143,7 +160,7 @@ export const visibleSlice = (
 ): VisibleSlice | null => {
   "worklet";
 
-  const base = levels[0];
+  const base = levels[0]?.xs;
 
   if (!base || base.length === 0) {
     return null;
@@ -159,9 +176,9 @@ export const visibleSlice = (
     );
   }
 
-  const points = levels[level];
-  const from = Math.max(lowerBoundX(points, start) - 1, 0);
-  const to = Math.min(upperBoundX(points, end) + 1, points.length - 1);
+  const { xs } = levels[level];
+  const from = Math.max(lowerBoundX(xs, start) - 1, 0);
+  const to = Math.min(upperBoundX(xs, end) + 1, xs.length - 1);
 
   return { level, from, to };
 };
@@ -171,7 +188,7 @@ export const visibleSlice = (
  * ни одной точки (окно между соседними) — по точкам среза за краями.
  */
 export const sliceExtent = (
-  points: LodPoint[],
+  { xs, ys }: PointColumns,
   slice: VisibleSlice,
   start: number,
   end: number,
@@ -184,14 +201,15 @@ export const sliceExtent = (
   let outerMax = -Infinity;
 
   for (let index = slice.from; index <= slice.to; index++) {
-    const point = points[index];
+    const x = xs[index];
+    const y = ys[index];
 
-    if (point.x >= start && point.x <= end) {
-      if (point.y < min) min = point.y;
-      if (point.y > max) max = point.y;
+    if (x >= start && x <= end) {
+      if (y < min) min = y;
+      if (y > max) max = y;
     } else {
-      if (point.y < outerMin) outerMin = point.y;
-      if (point.y > outerMax) outerMax = point.y;
+      if (y < outerMin) outerMin = y;
+      if (y > outerMax) outerMax = y;
     }
   }
 

@@ -9,8 +9,8 @@ import {
   TrendColorMap,
   TrendCompareMode,
 } from "../../core/hooks/useTrendColor";
+import { CurveType } from "../../core/path/trace-curve";
 import type { ChartLayerComponent } from "../../core/types";
-import { CurveType } from "../../core/utils/build-path";
 import { clipToPlotX } from "../../core/utils/clip-to-plot";
 import { DASH_PRESETS, LineDashType } from "../../core/utils/dash-pattern";
 import { selectSeries } from "../../core/utils/select-series";
@@ -71,7 +71,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   trendColors,
   seriesId,
 }) => {
-  const { series, seriesShared, geometry } = useChartSeries();
+  const { series, seriesShared } = useChartSeries();
   const { xScale, yScale, plot } = useChartGeometry();
   const resolvedSeries = selectSeries(series, seriesId);
   const intervals = dashArray ?? DASH_PRESETS[lineType];
@@ -98,7 +98,6 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
             key={item.id}
             seriesId={item.id}
             seriesShared={seriesShared}
-            geometry={geometry}
             curve={curve}
             color={item.color}
             colorByTrend={colorByTrend}

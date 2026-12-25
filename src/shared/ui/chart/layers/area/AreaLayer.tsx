@@ -50,7 +50,7 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
   trendColors,
   seriesId,
 }) => {
-  const { series, seriesShared, geometry } = useChartSeries();
+  const { series, seriesShared } = useChartSeries();
   const { yScale, plot } = useChartGeometry();
   const resolvedSeries = selectSeries(series, seriesId);
   const baselineY = useDerivedValue(
@@ -79,7 +79,6 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
           key={item.id}
           seriesId={item.id}
           seriesShared={seriesShared}
-          geometry={geometry}
           curve={curve}
           baselineY={baselineY}
           color={item.color}

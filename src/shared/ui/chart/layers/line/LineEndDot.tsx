@@ -6,7 +6,7 @@ import {
   useDerivedValue,
 } from "react-native-reanimated";
 
-import type { IChartSeries, LinearScale } from "../../core";
+import type { LinearScale, SeriesColumns } from "../../core";
 import {
   isInScaleRange,
   scaleToRange,
@@ -17,7 +17,7 @@ import {
 
 export interface LineEndDotProps {
   seriesId: string;
-  seriesShared: SharedValue<IChartSeries[]>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   xScale: DerivedValue<LinearScale>;
   yScale: DerivedValue<LinearScale>;
   color: string;
@@ -63,16 +63,17 @@ export const LineEndDot: FC<LineEndDotProps> = ({
     const item = seriesShared.value.find(
       candidate => candidate.id === seriesId,
     );
-    const last = item?.data[item.data.length - 1];
+    const columns = item?.levels[0];
+    const last = columns ? columns.xs.length - 1 : -1;
 
-    if (!last) {
+    if (!columns || last < 0) {
       return null;
     }
 
-    const x = scaleToRange(xScale.value, last.x);
+    const x = scaleToRange(xScale.value, columns.xs[last]);
 
     return isInScaleRange(xScale.value, x, 1)
-      ? { x, y: scaleToRange(yScale.value, last.y) }
+      ? { x, y: scaleToRange(yScale.value, columns.ys[last]) }
       : null;
   }, [seriesShared, seriesId, xScale, yScale]);
 

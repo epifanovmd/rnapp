@@ -1,0 +1,51 @@
+import { buildLodLevels, LodLevels } from "../lod/lod";
+import type { ChartDatum, IChartSeries } from "../types";
+import { mergeExtents, packPoints, PointExtent } from "./point-columns";
+
+/** Данные серии для UI-потока: уровни детализации, `levels[0]` — исходные точки. */
+export interface SeriesColumns {
+  id: string;
+  levels: LodLevels;
+}
+
+/** Серии графика, готовые к передаче на UI-поток. */
+export interface PackedSeries {
+  columns: SeriesColumns[];
+  extent: PointExtent;
+}
+
+interface PackedData {
+  levels: LodLevels;
+  extent: PointExtent;
+}
+
+/** По ссылке на `data`: график и навигатор делят одни уровни, смена цвета их не пересобирает. */
+const packedByData = new WeakMap<ChartDatum[], PackedData>();
+
+const packData = (data: ChartDatum[]): PackedData => {
+  const cached = packedByData.get(data);
+
+  if (cached) {
+    return cached;
+  }
+
+  const { columns, extent } = packPoints(data);
+  const packed = { levels: buildLodLevels(columns), extent };
+
+  packedByData.set(data, packed);
+
+  return packed;
+};
+
+/** Упаковать серии; повторный вызов с теми же `data` — из кэша. */
+export const packSeries = (series: IChartSeries[]): PackedSeries => {
+  const packed = series.map(item => packData(item.data));
+
+  return {
+    columns: series.map((item, index) => ({
+      id: item.id,
+      levels: packed[index].levels,
+    })),
+    extent: mergeExtents(packed.map(item => item.extent)),
+  };
+};

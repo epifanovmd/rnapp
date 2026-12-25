@@ -1,8 +1,15 @@
 import type { DerivedValue, SharedValue } from "react-native-reanimated";
 
-import type { ChartDimensions, IChartSeries, LinearScale } from "../../core";
+import type {
+  ChartDimensions,
+  ChipLabel,
+  IChartSeries,
+  LinearScale,
+  SeriesColumns,
+} from "../../core";
 import type { LineDashType } from "../../core/utils/dash-pattern";
 import type { SkFont } from "../../core/utils/label-style";
+import type { CrosshairLabels } from "./crosshair-labels";
 
 export interface CrosshairLayerProps {
   /** Скрывает весь слой без размонтирования. */
@@ -48,15 +55,13 @@ export interface CrosshairLayerProps {
 
 export interface CrosshairLineProps {
   series: IChartSeries[];
-  seriesShared: SharedValue<IChartSeries[]>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   dimensions: ChartDimensions;
   xScale: DerivedValue<LinearScale>;
   yScale: DerivedValue<LinearScale>;
   touchX: SharedValue<number>;
   active: SharedValue<boolean>;
   activeIndices: DerivedValue<number[]>;
-  /** Те же индексы в React — для текстов подписей. */
-  jsIndices: number[];
   color: string;
   strokeWidth: number;
   markerRadius: number;
@@ -80,11 +85,9 @@ export interface CrosshairLineProps {
 }
 
 export interface CrosshairSeriesIndicatorProps {
-  series: IChartSeries;
   seriesIndex: number;
-  /** Индекс активной точки серии в React — для текста подписи. */
-  jsIndex: number;
-  seriesShared: SharedValue<IChartSeries[]>;
+  labels: SharedValue<CrosshairLabels>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   activeIndices: DerivedValue<number[]>;
   xScale: DerivedValue<LinearScale>;
   yScale: DerivedValue<LinearScale>;
@@ -102,7 +105,6 @@ export interface CrosshairSeriesIndicatorProps {
   labelSide?: "in" | "out";
   showLabel: boolean;
   labelPosition: "left" | "right";
-  labelFormatter: (value: number, series: IChartSeries) => string;
   font: SkFont;
   fontSize: number;
   labelBackground: string;
@@ -116,7 +118,7 @@ export interface CrosshairXLabelProps {
   labelSide?: "in" | "out";
   canvasWidth: number;
   canvasHeight: number;
-  text: string;
+  label: DerivedValue<ChipLabel>;
   font: SkFont;
   fontSize: number;
   background: string;
@@ -130,7 +132,7 @@ export interface CrosshairYLabelProps {
   canvasHeight: number;
   position: "left" | "right";
   labelSide?: "in" | "out";
-  text: string;
+  label: DerivedValue<ChipLabel>;
   font: SkFont;
   fontSize: number;
   background: string;

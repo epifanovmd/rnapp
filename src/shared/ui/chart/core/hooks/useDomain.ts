@@ -1,22 +1,21 @@
 import { useMemo } from "react";
 
 import {
-  computeDomain,
   ComputeDomainOptions,
+  resolveDomain,
 } from "../../scales/compute-domain";
-import type { IChartSeries } from "../types";
 import { useStableArray } from "./useStableArray";
 
 /**
  * Вычисляет и стабилизирует домен оси.
  *
- * Если передан `fixed` — сразу возвращает его (явный домен).
- * Иначе вычисляет через `computeDomain`. Результат стабилизируется
- * `useStableArray` — если значения не изменились, ссылка остаётся прежней.
+ * Если передан `fixed` — сразу возвращает его (явный домен). Иначе — из
+ * экстента данных. Результат стабилизируется `useStableArray` — если значения
+ * не изменились, ссылка остаётся прежней.
  */
 export const useDomain = (
-  series: IChartSeries[],
-  axis: "x" | "y",
+  min: number,
+  max: number,
   options?: ComputeDomainOptions,
   fixed?: [number, number],
 ): [number, number] => {
@@ -24,8 +23,8 @@ export const useDomain = (
 
   return useStableArray(
     useMemo(
-      () => fixed ?? computeDomain(series, axis, { beginAtZero, paddingRatio }),
-      [series, axis, beginAtZero, paddingRatio, fixed],
+      () => fixed ?? resolveDomain(min, max, { beginAtZero, paddingRatio }),
+      [min, max, beginAtZero, paddingRatio, fixed],
     ),
   );
 };

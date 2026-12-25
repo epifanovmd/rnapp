@@ -4,7 +4,7 @@ import {
   useDerivedValue,
 } from "react-native-reanimated";
 
-import type { IChartSeries } from "../types";
+import type { SeriesColumns } from "../data/series-columns";
 import {
   computeTrendDirection,
   TrendColorMap,
@@ -23,7 +23,7 @@ export const DEFAULT_TREND_DOWN_COLOR = "#EF4444";
 export const DEFAULT_TREND_NEUTRAL_COLOR = "#94A3B8";
 
 export interface UseTrendColorOptions {
-  seriesShared: SharedValue<IChartSeries[]>;
+  seriesShared: SharedValue<SeriesColumns[]>;
   seriesId: string;
   compare: TrendCompareMode;
   enabled: boolean;
@@ -47,7 +47,9 @@ export const useTrendColor = ({
     const item = seriesShared.value.find(
       candidate => candidate.id === seriesId,
     );
-    const direction = item ? computeTrendDirection(item.data, compare) : null;
+    const direction = item
+      ? computeTrendDirection(item.levels[0].ys, compare)
+      : null;
 
     return direction ? palette[direction] : fallback;
   }, [seriesShared, seriesId, compare, enabled, fallback, palette]);

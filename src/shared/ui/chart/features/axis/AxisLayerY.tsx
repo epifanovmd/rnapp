@@ -11,7 +11,7 @@ import {
   useAxisTicks,
   useChartGeometry,
 } from "../../core";
-import { AxisLabelSlot } from "./AxisLabelSlot";
+import { AxisLabelsNode } from "./AxisLabelsNode";
 import type { AxisLayerBaseProps } from "./types";
 import { AxisLabelFormatter, useAxisLabels } from "./useAxisLabels";
 
@@ -61,7 +61,6 @@ export const AxisLayerY = React.memo(
 
     const ticks = useAxisTicks(yScale, mode, tickCount, LABEL_EXTEND);
     const labels = useAxisLabels(ticks, format, font);
-    const slotCount = mode === "divide" ? tickCount + 1 : tickCount * 2 + 4;
 
     const isRight = position === "right";
     const isOut = labelSide === "out";
@@ -162,19 +161,15 @@ export const AxisLayerY = React.memo(
             strokeWidth={lineWidth}
           />
         )}
-        {Array.from({ length: slotCount }, (_, index) => (
-          <AxisLabelSlot
-            key={index}
-            index={index}
-            labels={labels}
-            scale={yScale}
-            place={place}
-            font={font}
-            fontSize={fontSize}
-            color={labelColor}
-            background={labelBackground}
-          />
-        ))}
+        <AxisLabelsNode
+          labels={labels}
+          scale={yScale}
+          place={place}
+          font={font}
+          fontSize={fontSize}
+          color={labelColor}
+          background={labelBackground}
+        />
       </Group>
     );
   },

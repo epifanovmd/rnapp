@@ -1,0 +1,58 @@
+import type { IChartSeries } from "../../../core/types";
+import { buildTooltipContent } from "../tooltip-content";
+
+jest.mock("../../../core", () => ({}));
+
+const font = {
+  measureText: (text: string) => ({
+    x: 0,
+    y: 0,
+    width: text.length * 10,
+    height: 10,
+  }),
+};
+const series: IChartSeries[] = [
+  { id: "a", color: "red", data: [1, 2, 3].map((y, x) => ({ x, y })) },
+  { id: "b", color: "blue", data: [100].map((y, x) => ({ x, y })) },
+];
+const options = {
+  font,
+  formatRow: ({
+    series: { id },
+    datum,
+  }: {
+    series: IChartSeries;
+    datum: { y: number };
+  }) => `${id}${datum.y}`,
+};
+
+describe("buildTooltipContent", () => {
+  it("строка на серию с точкой, ширина — по самой длинной", () => {
+    expect(buildTooltipContent(series, 0, -1, options)).toEqual({
+      rows: [
+        { text: "a1", color: "red" },
+        { text: "b100", color: "blue" },
+      ],
+      textWidth: 40,
+    });
+  });
+
+  it("серия без точки по индексу пропускается", () => {
+    expect(buildTooltipContent(series, 2, -1, options).rows).toEqual([
+      { text: "a3", color: "red" },
+    ]);
+  });
+
+  it("два касания — слева направо, а не по порядку пальцев", () => {
+    expect(
+      buildTooltipContent(series, 2, 1, options).rows.map(row => row.text),
+    ).toEqual(["a2", "a3"]);
+  });
+
+  it("нет касания — пусто", () => {
+    expect(buildTooltipContent(series, -1, -1, options)).toEqual({
+      rows: [],
+      textWidth: 0,
+    });
+  });
+});

@@ -5,12 +5,12 @@ import { useDerivedValue } from "react-native-reanimated";
 import { tooltipRowLayout } from "./tooltip-row-layout";
 import type { TooltipRowProps } from "./types";
 
+const HIDDEN_COLOR = "transparent";
+
+/** Строка тултипа по индексу: место постоянно, текст и цвет — на UI-потоке. */
 export const TooltipRow: FC<TooltipRowProps> = ({
   index,
-  boxX,
-  boxY,
-  text,
-  dotColor,
+  content,
   font,
   fontSize,
   textColor,
@@ -19,31 +19,38 @@ export const TooltipRow: FC<TooltipRowProps> = ({
   rowHeight,
   dotRadius,
 }) => {
-  // Индекс и метрики — в зависимостях: второй палец сдвигает строки, и без
-  // пересоздания derived строка осталась бы на старом месте.
-  const layout = useDerivedValue(
-    () =>
-      tooltipRowLayout(boxX.value, boxY.value, index, {
-        paddingX,
-        paddingY,
-        rowHeight,
-        dotRadius,
-        fontSize,
-      }),
-    [boxX, boxY, index, paddingX, paddingY, rowHeight, dotRadius, fontSize],
-  );
+  const layout = tooltipRowLayout(0, 0, index, {
+    paddingX,
+    paddingY,
+    rowHeight,
+    dotRadius,
+    fontSize,
+  });
 
-  const dotCenter = useDerivedValue(
-    () => ({ x: layout.value.dotX, y: layout.value.dotY }),
-    [layout],
+  const text = useDerivedValue(
+    () => content.value.rows[index]?.text ?? "",
+    [content, index],
   );
-  const textX = useDerivedValue(() => layout.value.textX, [layout]);
-  const textY = useDerivedValue(() => layout.value.textY, [layout]);
+  const dotColor = useDerivedValue(
+    () => content.value.rows[index]?.color ?? HIDDEN_COLOR,
+    [content, index],
+  );
 
   return (
     <>
-      <Circle c={dotCenter} r={dotRadius} color={dotColor} />
-      <Text x={textX} y={textY} text={text} font={font} color={textColor} />
+      <Circle
+        cx={layout.dotX}
+        cy={layout.dotY}
+        r={dotRadius}
+        color={dotColor}
+      />
+      <Text
+        x={layout.textX}
+        y={layout.textY}
+        text={text}
+        font={font}
+        color={textColor}
+      />
     </>
   );
 };

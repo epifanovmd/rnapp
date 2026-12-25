@@ -26,7 +26,6 @@ import {
   LABEL_PADDING_Y,
   matchChartFont,
   scaleToRange,
-  selectSeries,
   useChartGeometry,
   useChartSeries,
 } from "../../core";
@@ -78,12 +77,14 @@ export const CurrentValueLineLayer: ChartLayerComponent<
   // Последняя точка серии считается на UI-потоке из `seriesShared` — компонент
   // не обязан re-render'иться на каждый live-тик, чтобы подвинуть линию/точку.
   const lastDatum = useDerivedValue<LastDatum | null>(() => {
-    const matched = selectSeries(seriesShared.value, seriesId);
-    const item = matched[0] ?? seriesShared.value[0];
-    const data = item?.data ?? [];
-    const last = data[data.length - 1];
+    const items = seriesShared.value;
+    const item = items.find(candidate => candidate.id === seriesId) ?? items[0];
+    const columns = item?.levels[0];
+    const last = columns ? columns.xs.length - 1 : -1;
 
-    return last ? { x: last.x, y: last.y } : null;
+    return columns && last >= 0
+      ? { x: columns.xs[last], y: columns.ys[last] }
+      : null;
   }, [seriesShared, seriesId]);
 
   // Анимируется значение в домене, а не пиксель: при прокрутке и зуме линия

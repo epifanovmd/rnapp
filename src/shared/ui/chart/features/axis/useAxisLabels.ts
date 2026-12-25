@@ -8,18 +8,19 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { AxisTickInfo, SkFont, TickSet } from "../../core";
+import { GlyphRun, shapeGlyphs } from "./glyph-run";
 
-/** Подписи делений: значения, тексты и их ширины — выровнены по индексу. */
+/** Подписи делений: значения, глифы и ширины — выровнены по индексу. */
 export interface AxisLabels {
   values: number[];
-  texts: string[];
+  runs: GlyphRun[];
   widths: number[];
 }
 
 /** Подпись деления; `tick` — единица и шаг (для одинакового вида всех подписей оси). */
 export type AxisLabelFormatter = (value: number, tick: AxisTickInfo) => string;
 
-const EMPTY_LABELS: AxisLabels = { values: [], texts: [], widths: [] };
+const EMPTY_LABELS: AxisLabels = { values: [], runs: [], widths: [] };
 
 /**
  * Тексты подписей для делений с UI-потока. Форматтер — обычная JS-функция:
@@ -39,13 +40,13 @@ export const useAxisLabels = (
 
   const update = useCallback(
     (values: number[], tick: AxisTickInfo) => {
-      const texts = values.map(value => formatRef.current(value, tick));
+      if (!font) return;
 
-      labels.value = {
-        values,
-        texts,
-        widths: texts.map(text => (font ? font.measureText(text).width : 0)),
-      };
+      const runs = values.map(value =>
+        shapeGlyphs(font, formatRef.current(value, tick)),
+      );
+
+      labels.value = { values, runs, widths: runs.map(run => run.width) };
     },
     [font, labels],
   );

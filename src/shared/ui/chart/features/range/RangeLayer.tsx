@@ -17,50 +17,9 @@ import {
   useChartGesture,
   useChartSeries,
 } from "../../core";
+import { computeRangeStats } from "./range-stats";
 import { sameRange } from "./same-range";
 import type { RangeLayerProps } from "./types";
-
-interface RangeStats {
-  left: number;
-  right: number;
-  delta: number;
-  deltaPct: number;
-  min: number;
-  max: number;
-  avg: number;
-}
-
-const computeStats = (
-  data: { y: number }[],
-  from: number,
-  to: number,
-): RangeStats | null => {
-  if (from < 0 || to >= data.length || from >= to) return null;
-
-  const slice = data.slice(from, to + 1);
-  let min = Infinity;
-  let max = -Infinity;
-  let sum = 0;
-
-  for (const d of slice) {
-    if (d.y < min) min = d.y;
-    if (d.y > max) max = d.y;
-    sum += d.y;
-  }
-
-  const first = data[from].y;
-  const last = data[to].y;
-
-  return {
-    left: from,
-    right: to,
-    delta: last - first,
-    deltaPct: first !== 0 ? ((last - first) / Math.abs(first)) * 100 : 0,
-    min,
-    max,
-    avg: Math.round(sum / slice.length),
-  };
-};
 
 export const RangeLayer: ChartLayerComponent<RangeLayerProps> = ({
   visible = true,
@@ -134,7 +93,9 @@ export const RangeLayer: ChartLayerComponent<RangeLayerProps> = ({
 
   const stats = useMemo(
     () =>
-      range ? computeStats(series[0]?.data ?? [], range[0], range[1]) : null,
+      range
+        ? computeRangeStats(series[0]?.data ?? [], range[0], range[1])
+        : null,
     [range, series],
   );
 

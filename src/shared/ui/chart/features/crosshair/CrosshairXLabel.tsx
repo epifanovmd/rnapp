@@ -1,6 +1,6 @@
 import { Group, RoundedRect, Text } from "@shopify/react-native-skia";
-import React, { FC, useMemo } from "react";
-import { SharedValue, useDerivedValue } from "react-native-reanimated";
+import React from "react";
+import { useDerivedValue } from "react-native-reanimated";
 
 import { LABEL_GAP, LABEL_PADDING_X, LABEL_PADDING_Y } from "../../core";
 import type { CrosshairXLabelProps } from "./types";
@@ -13,14 +13,18 @@ export const CrosshairXLabel = React.memo(
     labelSide = "out",
     canvasWidth,
     canvasHeight,
-    text,
+    label,
     font,
     fontSize,
     background,
     textColor,
   }: CrosshairXLabelProps) => {
-    const metrics = useMemo(() => font.measureText(text), [font, text]);
-    const boxWidth = metrics.width + LABEL_PADDING_X * 2;
+    const text = useDerivedValue(() => label.value.text, [label]);
+    const opacity = useDerivedValue(() => (label.value.text ? 1 : 0), [label]);
+    const boxWidth = useDerivedValue(
+      () => label.value.width + LABEL_PADDING_X * 2,
+      [label],
+    );
     const boxHeight = fontSize + LABEL_PADDING_Y * 2;
     const isIn = labelSide === "in";
     const rawY =
@@ -36,21 +40,23 @@ export const CrosshairXLabel = React.memo(
       Math.max(canvasHeight - boxHeight, 0),
     );
 
-    const maxLeft = Math.max(0, canvasWidth - boxWidth);
+    const boxX = useDerivedValue(() => {
+      const maxLeft = Math.max(0, canvasWidth - boxWidth.value);
 
-    const boxX = useDerivedValue(
-      () => Math.min(Math.max(anchorX.value - boxWidth / 2, 0), maxLeft),
-      [anchorX, boxWidth, maxLeft],
-    );
+      return Math.min(Math.max(anchorX.value - boxWidth.value / 2, 0), maxLeft);
+    }, [anchorX, boxWidth, canvasWidth]);
 
-    const textX = useDerivedValue(
-      () =>
-        Math.min(Math.max(anchorX.value - metrics.width / 2, 4), maxLeft + 4),
-      [anchorX, metrics, maxLeft],
-    );
+    const textX = useDerivedValue(() => {
+      const maxLeft = Math.max(0, canvasWidth - boxWidth.value);
+
+      return Math.min(
+        Math.max(anchorX.value - label.value.width / 2, 4),
+        maxLeft + 4,
+      );
+    }, [anchorX, label, boxWidth, canvasWidth]);
 
     return (
-      <Group>
+      <Group opacity={opacity}>
         <RoundedRect
           x={boxX}
           y={boxY}

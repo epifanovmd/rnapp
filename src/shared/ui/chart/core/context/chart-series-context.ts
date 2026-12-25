@@ -1,13 +1,16 @@
 import { createContext, useContext } from "react";
 import type { DerivedValue, SharedValue } from "react-native-reanimated";
 
-import type { IChartSeries, PixelPoint } from "../types";
+import type { SeriesColumns } from "../data/series-columns";
+import type { VisibleSlices } from "../hooks/useVisibleSlices";
+import type { IChartSeries } from "../types";
 
-/** Серии данных и пиксельная геометрия ({ seriesId -> PixelPoint[] }). */
+/** Серии данных и их видимые срезы. */
 export interface ChartSeriesContextValue {
   series: IChartSeries[];
-  seriesShared: SharedValue<IChartSeries[]>;
-  geometry: DerivedValue<Record<string, PixelPoint[]>>;
+  /** Точки серий колонками — для worklet-ов. */
+  seriesShared: SharedValue<SeriesColumns[]>;
+  slices: DerivedValue<VisibleSlices>;
 }
 
 export const ChartSeriesContext = createContext<ChartSeriesContextValue | null>(

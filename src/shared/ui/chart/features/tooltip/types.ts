@@ -1,7 +1,8 @@
-import type { DerivedValue } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 
 import type { ChartDatum, IChartSeries } from "../../core/types";
 import type { SkFont } from "../../core/utils/label-style";
+import type { TooltipContent } from "./tooltip-content";
 
 export interface ActiveTooltipPoint {
   series: IChartSeries;
@@ -50,10 +51,7 @@ export interface TooltipLayerProps {
 
 export interface TooltipRowProps {
   index: number;
-  boxX: DerivedValue<number>;
-  boxY: DerivedValue<number>;
-  text: string;
-  dotColor: string;
+  content: SharedValue<TooltipContent>;
   font: SkFont;
   fontSize: number;
   textColor: string;

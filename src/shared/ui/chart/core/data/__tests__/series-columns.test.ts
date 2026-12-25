@@ -1,0 +1,57 @@
+import type { IChartSeries } from "../../types";
+import { EMPTY_EXTENT, packPoints } from "../point-columns";
+import { packSeries } from "../series-columns";
+
+const createSeries = (id: string, ys: number[]): IChartSeries => ({
+  id,
+  color: "#000",
+  data: ys.map((y, x) => ({ x, y })),
+});
+
+describe("packPoints", () => {
+  it("точки — в колонки, экстент — по обеим осям", () => {
+    const { columns, extent } = packPoints([
+      { x: 10, y: 5 },
+      { x: 20, y: -3 },
+      { x: 30, y: 8 },
+    ]);
+
+    expect([...columns.xs]).toEqual([10, 20, 30]);
+    expect([...columns.ys]).toEqual([5, -3, 8]);
+    expect(extent).toEqual({ xMin: 10, xMax: 30, yMin: -3, yMax: 8 });
+  });
+
+  it("без точек — пустой экстент", () => {
+    expect(packPoints([]).extent).toEqual(EMPTY_EXTENT);
+  });
+});
+
+describe("packSeries", () => {
+  it("общий экстент серий", () => {
+    const { columns, extent } = packSeries([
+      createSeries("a", [1, 2]),
+      createSeries("b", [-5, 0, 9]),
+    ]);
+
+    expect(columns.map(item => item.id)).toEqual(["a", "b"]);
+    expect(extent).toEqual({ xMin: 0, xMax: 2, yMin: -5, yMax: 9 });
+  });
+
+  it("те же data — те же уровни: повторный вызов и смена цвета без пересборки", () => {
+    const series = createSeries("a", [1, 2, 3]);
+    const first = packSeries([series]).columns[0].levels;
+
+    expect(packSeries([series]).columns[0].levels).toBe(first);
+    expect(packSeries([{ ...series, color: "#FFF" }]).columns[0].levels).toBe(
+      first,
+    );
+  });
+
+  it("новый массив data — новые уровни", () => {
+    const series = createSeries("a", [1, 2, 3]);
+    const next = { ...series, data: [...series.data, { x: 3, y: 4 }] };
+
+    expect(packSeries([next]).columns[0].levels[0].xs).toHaveLength(4);
+    expect(packSeries([series]).columns[0].levels[0].xs).toHaveLength(3);
+  });
+});

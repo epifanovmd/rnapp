@@ -1,11 +1,5 @@
-import {
-  Canvas,
-  Group,
-  Rect,
-  RoundedRect,
-  Skia,
-} from "@shopify/react-native-skia";
-import React, { FC, useCallback, useEffect, useMemo, useState } from "react";
+import { Canvas, Group, Rect, RoundedRect } from "@shopify/react-native-skia";
+import React, { FC, useCallback, useMemo, useState } from "react";
 import { LayoutChangeEvent, StyleSheet, View } from "react-native";
 import {
   GestureDetector,
@@ -16,16 +10,19 @@ import {
 import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
 import {
-  buildLinePathFromPoints,
+  buildChunkPath,
   ChartViewport,
   createLinearScale,
+  emptyPath,
   IChartSeries,
+  packSeries,
+  projectLine,
   scaleToDomain,
   scaleToRange,
-  useSeriesLod,
+  useSyncedSharedValue,
   visibleSlice,
 } from "../core";
-import { computeDomain } from "../scales/compute-domain";
+import { resolveDomain } from "../scales/compute-domain";
 import {
   applyNavigatorDrag,
   centerRangeAt,
@@ -84,19 +81,15 @@ export const ChartNavigator: FC<ChartNavigatorProps> = ({
   const top = VERTICAL_INSET;
   const bottom = height - VERTICAL_INSET;
 
-  const xBounds = useMemo(() => computeDomain(series, "x"), [series]);
+  const packed = useMemo(() => packSeries(series), [series]);
+  const { xMin, xMax, yMin, yMax } = packed.extent;
+  const xBounds = useMemo(() => resolveDomain(xMin, xMax), [xMin, xMax]);
   const yBounds = useMemo(
-    () => computeDomain(series, "y", { paddingRatio: 0.1 }),
-    [series],
+    () => resolveDomain(yMin, yMax, { paddingRatio: 0.1 }),
+    [yMin, yMax],
   );
 
-  const seriesShared = useSharedValue(series);
-
-  useEffect(() => {
-    seriesShared.value = series;
-  }, [series, seriesShared]);
-
-  const lod = useSeriesLod(seriesShared);
+  const seriesShared = useSyncedSharedValue(packed.columns);
   const { start, end, boundsMin, boundsMax, worklets } = viewport;
   const { limits, range, setNow, animateTo, notify, stop, settle } = worklets;
   const fallbackMin = xBounds[0];
@@ -122,26 +115,18 @@ export const ChartNavigator: FC<ChartNavigatorProps> = ({
     const x = xScale.value;
     const maxPoints = Math.max(right - left, 16);
 
-    return lod.value.map(item => {
-      const slice = visibleSlice(item.levels, x.d0, x.d1, maxPoints);
+    return seriesShared.value.map(({ levels }) => {
+      const slice = visibleSlice(levels, x.d0, x.d1, maxPoints);
 
-      if (!slice) {
-        return Skia.PathBuilder.Make().detach();
-      }
-
-      const points = item.levels[slice.level];
-      const pixels = [];
-
-      for (let index = slice.from; index <= slice.to; index++) {
-        pixels.push({
-          x: scaleToRange(x, points[index].x),
-          y: scaleToRange(yScale, points[index].y),
-        });
-      }
-
-      return buildLinePathFromPoints(pixels, "linear");
+      return slice
+        ? projectLine(
+            buildChunkPath(levels[slice.level], slice.from, slice.to, "linear"),
+            x,
+            yScale,
+          )
+        : emptyPath();
     });
-  }, [lod, xScale, yScale, left, right]);
+  }, [seriesShared, xScale, yScale, left, right]);
 
   // До первых данных окно NaN — рамка на всю ширину.
   const windowLeft = useDerivedValue(() => {

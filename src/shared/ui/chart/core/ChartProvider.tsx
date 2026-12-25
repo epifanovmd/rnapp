@@ -1,18 +1,11 @@
-import React, {
-  FC,
-  PropsWithChildren,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { FC, PropsWithChildren, useEffect, useMemo } from "react";
 import {
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
+import { scheduleOnUI } from "react-native-worklets";
 
 import {
   ChartActiveIndicesContext,
@@ -24,16 +17,17 @@ import {
   ChartSeriesContext,
   ChartSeriesContextValue,
 } from "./context";
+import { packSeries } from "./data/series-columns";
 import {
+  useActivePoints,
   useDomain,
-  useSeriesGeometry,
-  useSeriesLod,
+  useSyncedSharedValue,
   useVisibleSlices,
 } from "./hooks";
-import { sameIndices, useActiveIndices } from "./interaction";
+import { useActiveIndices } from "./interaction";
 import { createLinearScale } from "./scale/linear-scale";
 import { resolveAutoYDomain } from "./scale/y-domain";
-import { ActivePoint, ChartProviderProps } from "./types";
+import type { ChartProviderProps } from "./types";
 import { resolvePlotRect } from "./utils/plot-rect";
 import {
   autoMinSpan,
@@ -67,9 +61,10 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   onChange,
   children,
 }) => {
+  const packed = useMemo(() => packSeries(series), [series]);
   const bounds = useDomain(
-    series,
-    "x",
+    packed.extent.xMin,
+    packed.extent.xMax,
     { paddingRatio: xPaddingRatio },
     xDomain,
   );
@@ -82,11 +77,7 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
 
   const plot = useMemo(() => resolvePlotRect(dimensions), [dimensions]);
 
-  const seriesShared = useSharedValue(series);
-
-  useEffect(() => {
-    seriesShared.value = series;
-  }, [series, seriesShared]);
+  const seriesShared = useSyncedSharedValue(packed.columns);
 
   const { start: viewStart, end: viewEnd, initialSpan } = viewport;
   const boundsMin = bounds[0];
@@ -109,8 +100,7 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
     [view, xFrom, xTo],
   );
 
-  const lod = useSeriesLod(seriesShared);
-  const slices = useVisibleSlices(lod, view, Math.max(plot.width, 16));
+  const slices = useVisibleSlices(seriesShared, view, Math.max(plot.width, 16));
 
   const fixedY = Array.isArray(yDomain) ? yDomain : undefined;
   const fixedYMin = fixedY?.[0];
@@ -184,66 +174,22 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
     return createLinearScale([low, high], [yFrom, yTo]);
   }, [yDomainTarget, yMin, yMax, yFrom, yTo]);
 
-  const geometry = useSeriesGeometry(slices, xScale, yScale);
-
   const active1 = useActiveIndices(
     seriesShared,
+    series.length,
     xScale,
     interaction.touchX,
     interaction.isActive,
   );
   const active2 = useActiveIndices(
     seriesShared,
+    series.length,
     xScale,
     interaction.touchX2,
     interaction.isSecondActive,
   );
 
-  // Единственный мост активных индексов в React (подписи, тултип, onChange):
-  // только при их смене — на скрабе это одна перерисовка, а не по одной на слой.
-  const [primaryIndices, setPrimaryIndices] = useState<number[]>(
-    () => active1.indices.value,
-  );
-  const [secondaryIndices, setSecondaryIndices] = useState<number[]>(
-    () => active2.indices.value,
-  );
-
-  useAnimatedReaction(
-    () => active1.indices.value,
-    (next, previous) => {
-      if (!sameIndices(next, previous)) scheduleOnRN(setPrimaryIndices, next);
-    },
-    [active1.indices],
-  );
-  useAnimatedReaction(
-    () => active2.indices.value,
-    (next, previous) => {
-      if (!sameIndices(next, previous)) scheduleOnRN(setSecondaryIndices, next);
-    },
-    [active2.indices],
-  );
-
-  const primaryIndex = primaryIndices[0] ?? -1;
-  const secondaryIndex = secondaryIndices[0] ?? -1;
-
-  const buildPoints = useCallback(
-    (index: number): ActivePoint[] | null => {
-      if (index < 0) return null;
-
-      const items = series.filter(item => item.data[index] !== undefined);
-
-      return items.length > 0
-        ? items.map(item => ({ series: item, datum: item.data[index] }))
-        : null;
-    },
-    [series],
-  );
-
-  useEffect(() => {
-    if (!onChange) return;
-
-    onChange(buildPoints(primaryIndex), buildPoints(secondaryIndex));
-  }, [primaryIndex, secondaryIndex, buildPoints, onChange]);
+  useActivePoints(series, active1.indices, active2.indices, onChange);
 
   const geometryValue = useMemo<ChartGeometryContextValue>(
     () => ({ dimensions, plot, xScale, yScale, yDomainTarget, viewport }),
@@ -251,8 +197,8 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   );
 
   const seriesValue = useMemo<ChartSeriesContextValue>(
-    () => ({ series, seriesShared, geometry }),
-    [series, seriesShared, geometry],
+    () => ({ series, seriesShared, slices }),
+    [series, seriesShared, slices],
   );
 
   const gestureValue = useMemo<ChartGestureContextValue>(
@@ -278,10 +224,8 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
     () => ({
       activeIndices: active1.indices,
       activeIndices2: active2.indices,
-      jsIndices: primaryIndices,
-      jsIndices2: secondaryIndices,
     }),
-    [active1.indices, active2.indices, primaryIndices, secondaryIndices],
+    [active1.indices, active2.indices],
   );
 
   return (

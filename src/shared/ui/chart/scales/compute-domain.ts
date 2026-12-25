@@ -11,24 +11,14 @@ const accessors: Record<"x" | "y", (datum: ChartDatum) => number> = {
   y: datum => datum.y,
 };
 
-/** Вычисляет домен оси X или Y из массива серий. */
-export const computeDomain = (
-  series: IChartSeries[],
-  axis: "x" | "y",
+/** Домен из экстента данных: ноль и запас по опциям; без данных — `[0, 1]`. */
+export const resolveDomain = (
+  extentMin: number,
+  extentMax: number,
   options: ComputeDomainOptions = {},
 ): [number, number] => {
-  const accessor = accessors[axis];
-  let min = Infinity;
-  let max = -Infinity;
-
-  series.forEach(item => {
-    item.data.forEach(datum => {
-      const value = accessor(datum);
-
-      if (value < min) min = value;
-      if (value > max) max = value;
-    });
-  });
+  let min = extentMin;
+  let max = extentMax;
 
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return [0, 1];
@@ -54,4 +44,26 @@ export const computeDomain = (
   }
 
   return [min, max];
+};
+
+/** Вычисляет домен оси X или Y из массива серий. */
+export const computeDomain = (
+  series: IChartSeries[],
+  axis: "x" | "y",
+  options: ComputeDomainOptions = {},
+): [number, number] => {
+  const accessor = accessors[axis];
+  let min = Infinity;
+  let max = -Infinity;
+
+  series.forEach(item => {
+    item.data.forEach(datum => {
+      const value = accessor(datum);
+
+      if (value < min) min = value;
+      if (value > max) max = value;
+    });
+  });
+
+  return resolveDomain(min, max, options);
 };
