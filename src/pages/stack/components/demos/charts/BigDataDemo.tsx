@@ -1,101 +1,144 @@
-import { useTheme } from "@shared/lib/theme";
-import { Button, Col, Text } from "@shared/ui";
+import { useIsFocused } from "@react-navigation/native";
+import { Button, Chip, Col, Row, Text } from "@shared/ui";
+import type { IChartSeries } from "@shared/ui/chart";
+import React, { FC, memo, useCallback, useEffect, useState } from "react";
+
 import {
-  AreaLayer,
-  AxisLayerX,
-  AxisLayerY,
-  Chart,
-  ChartNavigator,
-  ChartRangePresets,
-  CrosshairLayer,
-  formatTimeTick,
-  GridLayer,
-  IChartSeries,
-  LineLayer,
-  TooltipLayer,
-  useChartViewport,
-} from "@shared/ui/chart";
-import React, { FC, memo, useCallback, useState } from "react";
+  appendBigDataPoint,
+  createBigData,
+  IBigDataConfig,
+  TBigDataKind,
+} from "./big-data-series";
+import { BigDataChart } from "./BigDataChart";
+import { FrameStatsText } from "./FrameStatsText";
 
-import { MINUTE_PRESETS } from "./chart-demo-format";
-import { createRandomWalk } from "./chart-mock-data";
+const POINTS = [100_000, 300_000, 1_000_000];
+const SERIES_COUNTS = [1, 3];
+const KINDS: { key: TBigDataKind; label: string }[] = [
+  { key: "line", label: "Линия" },
+  { key: "area", label: "Область" },
+  { key: "bars", label: "Столбцы" },
+  { key: "candles", label: "Свечи" },
+];
+const LIVE_INTERVAL = 1000;
+const INITIAL: IBigDataConfig = {
+  points: POINTS[0],
+  seriesCount: 1,
+  kind: "line",
+};
 
-const POINTS = 100_000;
-const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+interface IBuild {
+  /** Меняется с настройками — график строится заново. */
+  id: number;
+  series: IChartSeries[];
+  startedAt: number;
+}
+
+const formatPoints = (points: number) => points.toLocaleString("ru-RU");
 
 /**
- * 100 000 точек (≈ 69 суток по минуте): на кадр рисуется не больше точек,
- * чем пикселей по ширине, — уровень детализации выбирается по окну.
- * Данные строятся по нажатию, чтобы не тормозить открытие экрана.
+ * До миллиона точек: уровень детализации выбирается по окну. Данные строятся
+ * по нажатию, чтобы не тормозить открытие экрана.
  */
 export const BigDataDemo: FC = memo(() => {
-  const { colors } = useTheme();
-  const viewport = useChartViewport({ initialSpan: DAY });
-  const [series, setSeries] = useState<IChartSeries[] | null>(null);
+  const isFocused = useIsFocused();
+  const [config, setConfig] = useState(INITIAL);
+  const [build, setBuild] = useState<IBuild | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
+  const [isLive, setIsLive] = useState(false);
 
-  const generate = useCallback(() => {
-    setSeries([
-      {
-        id: "walk",
-        label: "Цена",
-        color: colors.blue500,
-        data: createRandomWalk(POINTS, MINUTE, Date.now()),
-      },
-    ]);
-  }, [colors.blue500]);
+  const rebuild = useCallback((next: IBigDataConfig) => {
+    const series = createBigData(next);
 
-  if (!series) {
+    setConfig(next);
+    setDuration(null);
+    setBuild(previous => ({
+      id: (previous?.id ?? 0) + 1,
+      series,
+      startedAt: performance.now(),
+    }));
+  }, []);
+
+  // Тикает, только пока экран виден.
+  useEffect(() => {
+    if (!isLive || !isFocused) return;
+
+    const timer = setInterval(
+      () =>
+        setBuild(
+          previous =>
+            previous && {
+              ...previous,
+              series: appendBigDataPoint(previous.series),
+              startedAt: performance.now(),
+            },
+        ),
+      LIVE_INTERVAL,
+    );
+
+    return () => clearInterval(timer);
+  }, [isLive, isFocused]);
+
+  if (!build) {
     return (
       <Button
-        title={"Построить 100 000 точек"}
+        title={`Построить ${formatPoints(config.points)} точек`}
         appearance={"outline"}
-        onPress={generate}
+        onPress={() => rebuild(config)}
       />
     );
   }
 
   return (
     <Col gap={12}>
-      <ChartRangePresets viewport={viewport} presets={MINUTE_PRESETS} />
-      <Chart
-        series={series}
-        viewport={viewport}
-        zoom
-        height={240}
-        yPaddingRatio={0.1}
-        padding={{ left: 48, bottom: 32, top: 16 }}
-      >
-        <GridLayer color={colors.slate200} xTicks={"time"} />
-        <AreaLayer opacity={0.12} />
-        <LineLayer strokeWidth={1.5} />
-        <AxisLayerY
-          tickCount={4}
-          color={colors.slate400}
-          labelColor={colors.textTertiary}
+      <Row gap={8} wrap>
+        {POINTS.map(points => (
+          <Chip
+            key={points}
+            text={formatPoints(points)}
+            isActive={config.points === points}
+            onPress={() => rebuild({ ...config, points })}
+          />
+        ))}
+        {SERIES_COUNTS.map(seriesCount => (
+          <Chip
+            key={seriesCount}
+            text={`×${seriesCount}`}
+            isActive={config.seriesCount === seriesCount}
+            onPress={() => rebuild({ ...config, seriesCount })}
+          />
+        ))}
+      </Row>
+      <Row gap={8} wrap>
+        {KINDS.map(({ key, label }) => (
+          <Chip
+            key={key}
+            text={label}
+            isActive={config.kind === key}
+            onPress={() => rebuild({ ...config, kind: key })}
+          />
+        ))}
+        <Chip
+          text={"Live"}
+          isActive={isLive}
+          onPress={() => setIsLive(previous => !previous)}
         />
-        <AxisLayerX
-          tickCount={4}
-          ticks={"time"}
-          color={colors.slate400}
-          labelColor={colors.textTertiary}
-        />
-        <CrosshairLayer
-          color={colors.slate400}
-          showXLabel
-          xLabelFormatter={formatTimeTick}
-        />
-        <TooltipLayer />
-      </Chart>
-      <ChartNavigator
-        series={series}
-        viewport={viewport}
-        paddingLeft={48}
-        windowColor={colors.blue500}
+      </Row>
+      <BigDataChart
+        key={build.id}
+        series={build.series}
+        kind={config.kind}
+        startedAt={build.startedAt}
+        onDrawn={setDuration}
       />
-      <Text textStyle={"Caption_M3"} color={"textSecondary"}>
-        {`${POINTS.toLocaleString("ru-RU")} точек`}
-      </Text>
+      <Col gap={2}>
+        <Text textStyle={"Caption_M3"} color={"textSecondary"}>
+          {duration === null
+            ? "Строю…"
+            : `${isLive ? "Обновление" : "Построение"}: ${duration} мс`}
+        </Text>
+        <FrameStatsText />
+      </Col>
     </Col>
   );
 });
