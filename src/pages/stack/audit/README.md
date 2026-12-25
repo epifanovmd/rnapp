@@ -17,6 +17,7 @@ Deep link — `audit`. Открывается из меню вкладки Setti
 
 ## Устройство
 
+- Строка — `AuditRow` (`memo`): новое событие не перерисовывает остальные.
 - Данные — `IAuditStore`: `load()` при монтировании, `refresh()` на pull-to-refresh
   (`refreshing` — `isRefreshing`, список остаётся виден), `loadMore()` на `onEndReached`;
   список — `auditStore.events`, состояние — `eventsHolder` (`FeedHolder`).

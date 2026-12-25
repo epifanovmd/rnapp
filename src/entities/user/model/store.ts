@@ -1,7 +1,7 @@
 import { EntityHolder, MutationHolder } from "@shared/lib/holders";
 import { type ApiResponse, CanceledError, toApiError } from "@shared/lib/http";
 import { injectable } from "inversify";
-import { makeAutoObservable } from "mobx";
+import { computed, makeAutoObservable } from "mobx";
 
 import {
   type AccessScope,
@@ -39,7 +39,17 @@ class UserStore implements IUserStore {
   });
 
   constructor(@IAccountApi() private _api: IAccountApi) {
-    makeAutoObservable(this, {}, { autoBind: true });
+    // Списки прав сравниваются по содержимому: перечитанный пользователь с
+    // теми же правами не перерисовывает экраны, которые их проверяют.
+    makeAutoObservable(
+      this,
+      {
+        roles: computed.struct,
+        directPermissions: computed.struct,
+        permissions: computed.struct,
+      },
+      { autoBind: true },
+    );
   }
 
   get user() {

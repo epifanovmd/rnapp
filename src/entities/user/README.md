@@ -28,6 +28,8 @@ summary: Текущий пользователь — профиль, роли и
   `load()` при уже загруженных данных обновляет тихо. Мутации (`updateProfile`, `setUsername`,
   `confirmEmailChange`, `verifyEmail`, `updatePrivacy`) кладут ответ в холдер; ошибку
   показывает потребитель. `deleteMyAccount` при успехе делает `reset()`, выход — за вызывающим.
+- `roles`, `directPermissions`, `permissions` сравниваются по содержимому (`computed.struct`):
+  перечитанный пользователь с теми же правами не будит экраны.
 - `lib/permissions.ts`: `домен:действие`, wildcard `домен:*`, `*`; роль `admin` — полный доступ.
   Право `x:delete` покрывает `x:delete:own`. `scope(право)` → `all | own | null`,
   `canOn(право, owners)` — `all` или `own` и пользователь среди `owners`.

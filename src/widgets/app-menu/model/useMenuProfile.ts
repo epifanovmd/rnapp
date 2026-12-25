@@ -1,4 +1,6 @@
 import { IUserStore } from "@entities/user";
+import { comparer, computed } from "mobx";
+import { useMemo } from "react";
 
 export interface IMenuProfile {
   displayName: string;
@@ -6,13 +8,27 @@ export interface IMenuProfile {
   avatarUrl?: string;
 }
 
-/** Профиль для меню и его шапки (читать в observer-компоненте). */
+/**
+ * Профиль для меню и его шапки (читать в observer-компоненте). Сравнивается по
+ * содержимому: перечитанный пользователь с теми же данными меню не перерисовывает.
+ */
 export const useMenuProfile = (): IMenuProfile => {
-  const { model } = IUserStore.useInstance();
+  const userStore = IUserStore.useInstance();
 
-  return {
-    displayName: model?.displayName ?? "",
-    subtitle: model?.login ?? undefined,
-    avatarUrl: model?.avatarUrl,
-  };
+  return useMemo(
+    () =>
+      computed<IMenuProfile>(
+        () => {
+          const { model } = userStore;
+
+          return {
+            displayName: model?.displayName ?? "",
+            subtitle: model?.login ?? undefined,
+            avatarUrl: model?.avatarUrl,
+          };
+        },
+        { equals: comparer.structural },
+      ),
+    [userStore],
+  ).get();
 };

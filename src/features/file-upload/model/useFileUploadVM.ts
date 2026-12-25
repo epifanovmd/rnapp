@@ -63,7 +63,5 @@ export const useFileUploadVM = () => {
     open,
     selectSource,
     isUploading: fileStore.isUploading,
-    uploadProgress: fileStore.uploadProgress,
-    uploadQueue: fileStore.uploadQueue,
   };
 };

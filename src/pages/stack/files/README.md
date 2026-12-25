@@ -23,7 +23,8 @@ Deep link — `files`. Открывается из меню вкладки Setti
   виден, только если `scope(FILE_PERMISSIONS.VIEW) === "all"`; кнопка удаления в строке —
   только если `canOn(FILE_PERMISSIONS.DELETE, [ownerId])`. `extraData` списка —
   `userStore.permissions`, чтобы строки перерисовались при смене прав.
-- Шапка списка — `FileUploadActions`; удаление — `useDeleteFile` (подтверждение и ошибка —
+- Шапка списка — `FilesHeader` (выбор «мои / все», `FileUploadActions`), отдельный observer:
+  события списка и ход загрузки её не перерисовывают; удаление — `useDeleteFile` (подтверждение и ошибка —
   внутри фичи).
 - `FileRow` — строка: превью (`Avatar`), имя, тип · размер · статус, «Удалить».
 - Футер — спиннер подгрузки, «повторить» при `isLoadMoreError` или «Не удалось

@@ -1,6 +1,8 @@
 import type { IMainApi } from "@shared/api";
 import type { PrivacySettingsDto } from "@shared/api/gen/main/model";
+import { reaction } from "mobx";
 
+import type { IAccount } from "../account";
 import { UserStore } from "../store";
 
 describe("UserStore.reset", () => {
@@ -55,5 +57,30 @@ describe("UserStore privacy", () => {
 
     expect(store.privacy).toBeNull();
     expect(store.privacyError?.message).toBe("Сервер недоступен");
+  });
+});
+
+describe("UserStore permissions", () => {
+  const account = (permission: string) =>
+    ({
+      id: "u1",
+      roles: [{ name: "user", permissions: [{ name: permission }] }],
+      directPermissions: [{ name: "file:view" }],
+    }) as unknown as IAccount;
+
+  it("перечитанный пользователь с теми же правами не будит наблюдателей", () => {
+    const store = new UserStore({} as unknown as IMainApi);
+    const onChange = jest.fn();
+
+    store.seed(account("file:delete"));
+    const dispose = reaction(() => store.permissions, onChange);
+
+    store.seed(account("file:delete"));
+    expect(onChange).not.toHaveBeenCalled();
+
+    store.seed(account("user:view"));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(store.can("user:view" as never)).toBe(true);
+    dispose();
   });
 });

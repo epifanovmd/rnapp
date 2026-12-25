@@ -17,6 +17,8 @@ summary: Загрузка в «Мои файлы» — шторка источн
 
 - `model/file-sources.ts` — `FILE_SOURCES`: галерея (до 10 фото), камера, документы
   (`multiple`). Новый источник — новая запись.
+- `ui/FileUploadProgress.tsx` — полоса и подпись отдельным observer: ход загрузки не
+  перерисовывает кнопку и шторку.
 - `model/useFileUploadVM.ts` — `selectSource(key)`: `pick()` → `IFileStore.uploadMany(files)`;
   итог тостами: «Загружено: N», одна ошибка — `notifyApiError`, несколько — «Не загружено: N».
   `MediaPickerError` показывается своим текстом, отмена выбора (пустой массив) — тихо.

@@ -1,31 +1,16 @@
 import { FILE_PERMISSIONS, IFileStore } from "@entities/file";
 import { IUserStore } from "@entities/user";
 import { useDeleteFile } from "@features/delete-file";
-import { FileUploadActions } from "@features/file-upload";
 import type { IFileDto } from "@shared/api/gen/main/model";
-import {
-  Button,
-  Col,
-  Container,
-  Segmented,
-  SegmentedOption,
-  Spinner,
-  Text,
-} from "@shared/ui";
+import { Button, Container, Spinner, Text } from "@shared/ui";
 import { observer } from "mobx-react-lite";
 import React, { FC, useCallback, useEffect } from "react";
 import { FlatList, ListRenderItem, StyleSheet } from "react-native";
 
 import { FileRow } from "./FileRow";
+import { FilesHeader } from "./FilesHeader";
 
 const keyExtractor = (file: IFileDto) => file.id;
-
-type TFilesScope = "mine" | "all";
-
-const SCOPE_OPTIONS: SegmentedOption<TFilesScope>[] = [
-  { value: "mine", label: "Мои" },
-  { value: "all", label: "Все" },
-];
 
 /**
  * Файлы: свои или (с правом `file:view` на все) все, загрузка и удаление.
@@ -36,7 +21,6 @@ export const Files: FC = observer(() => {
   const userStore = IUserStore.useInstance();
   const deleteFile = useDeleteFile();
   const holder = fileStore.filesHolder;
-  const canViewAll = userStore.scope(FILE_PERMISSIONS.VIEW) === "all";
 
   useEffect(() => {
     fileStore.load();
@@ -46,11 +30,6 @@ export const Files: FC = observer(() => {
       fileStore.setMine(true);
     };
   }, [fileStore]);
-
-  const onScopeChange = useCallback(
-    (scope: TFilesScope) => fileStore.setMine(scope === "mine"),
-    [fileStore],
-  );
 
   const onDelete = useCallback(
     (file: IFileDto) => {
@@ -81,18 +60,7 @@ export const Files: FC = observer(() => {
         renderItem={renderItem}
         extraData={userStore.permissions}
         contentContainerStyle={styles.content}
-        ListHeaderComponent={
-          <Col gap={8}>
-            {canViewAll && (
-              <Segmented
-                options={SCOPE_OPTIONS}
-                value={fileStore.mine ? "mine" : "all"}
-                onValueChange={onScopeChange}
-              />
-            )}
-            <FileUploadActions />
-          </Col>
-        }
+        ListHeaderComponent={FilesHeader}
         refreshing={holder.isRefreshing}
         onRefresh={fileStore.refresh}
         onEndReached={fileStore.loadMore}

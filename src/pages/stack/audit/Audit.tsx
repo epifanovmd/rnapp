@@ -1,25 +1,16 @@
 import { IAuditStore } from "@entities/audit";
 import type { AuditEventDto } from "@shared/api/gen/main/model";
-import { formatter } from "@shared/lib/utils";
-import { Button, Col, Container, Spinner, Text } from "@shared/ui";
+import { Button, Container, Spinner, Text } from "@shared/ui";
 import { observer } from "mobx-react-lite";
 import React, { FC, useCallback, useEffect } from "react";
 import { FlatList, ListRenderItem, StyleSheet } from "react-native";
 
+import { AuditRow } from "./AuditRow";
+
+const keyExtractor = (event: AuditEventDto) => event.id;
+
 const renderEvent: ListRenderItem<AuditEventDto> = ({ item }) => (
-  <Col bg={"surface"} radius={12} pa={12} gap={4}>
-    <Text textStyle={"Body_M1"}>{item.type}</Text>
-    <Text textStyle={"Caption_M1"} color={"textSecondary"}>
-      {[formatter.date.format(item.createdAt), item.ip]
-        .filter(Boolean)
-        .join(" · ")}
-    </Text>
-    {!!item.userAgent && (
-      <Text textStyle={"Caption_M1"} color={"textTertiary"} numberOfLines={1}>
-        {item.userAgent}
-      </Text>
-    )}
-  </Col>
+  <AuditRow event={item} />
 );
 
 /** Мой журнал безопасности: новые события сверху, подгрузка по курсору. */
@@ -37,7 +28,7 @@ export const Audit: FC = observer(() => {
     <Container>
       <FlatList
         data={auditStore.events}
-        keyExtractor={item => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderEvent}
         contentContainerStyle={styles.content}
         refreshing={holder.isRefreshing}
