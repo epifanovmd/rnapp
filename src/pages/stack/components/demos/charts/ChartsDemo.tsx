@@ -46,7 +46,7 @@ export const ChartsDemo: FC = () => {
           <ChartCard
             title={"Две оси Y"}
             description={
-              'Серия с yAxis: "right" рисуется по своей шкале: у каждой оси свой домен, подписи и формат.'
+              'Серия с yAxis: "right" рисуется по своей шкале: у каждой оси свой домен и формат, а линии сетки — общие.'
             }
           >
             <DualAxisDemo />

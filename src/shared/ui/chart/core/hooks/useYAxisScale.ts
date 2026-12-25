@@ -6,6 +6,11 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
+import {
+  alignDivisions,
+  AxisDivisions,
+  niceDivisions,
+} from "../scale/axis-divisions";
 import { createLinearScale, LinearScale } from "../scale/linear-scale";
 import { includeInExtent, resolveAutoYDomain } from "../scale/y-domain";
 import type { ChartPlotRect, ChartYAxisId, ChartYAxisOptions } from "../types";
@@ -21,6 +26,10 @@ export interface YAxisScale {
   scale: DerivedValue<LinearScale>;
   /** Целевой домен — без анимации; `null` — данных нет. */
   domainTarget: DerivedValue<[number, number] | null>;
+  /** «Круглые» интервалы целевого домена; `null` — домен не округляется. */
+  divisions: DerivedValue<AxisDivisions | null>;
+  /** Число интервалов; 0 — домен не округляется. */
+  divisionCount: DerivedValue<number>;
 }
 
 /** Шкала одной оси Y по видимым точкам её серий. */
@@ -37,6 +46,8 @@ export const useYAxisScale = (
     reverse = false,
     animate = true,
   }: ChartYAxisOptions,
+  /** Число интервалов другой оси, под которое подстраивается эта. */
+  alignTo?: DerivedValue<number>,
 ): YAxisScale => {
   const fixed = Array.isArray(domain) ? domain : undefined;
   const fixedMin = fixed?.[0];
@@ -46,9 +57,9 @@ export const useYAxisScale = (
   const includeMax = Math.max(...include);
   const niceTickCount = nice === false ? 0 : nice;
 
-  const domainTarget = useDerivedValue<[number, number] | null>(() => {
+  const target = useDerivedValue<AxisDivisions | null>(() => {
     if (fixedMin !== undefined && fixedMax !== undefined) {
-      return [fixedMin, fixedMax];
+      return { min: fixedMin, max: fixedMax, count: 0 };
     }
 
     const visible = slices.value.extents[axis];
@@ -58,14 +69,18 @@ export const useYAxisScale = (
     }
 
     const extent = includeInExtent(visible, includeMin, includeMax);
-
-    return resolve
+    const [low, high] = resolve
       ? resolve(extent)
-      : resolveAutoYDomain(extent, {
-          beginAtZero,
-          paddingRatio,
-          niceTickCount,
-        });
+      : resolveAutoYDomain(extent, { beginAtZero, paddingRatio });
+    const alignCount = alignTo ? alignTo.value : 0;
+    const divisions =
+      resolve || niceTickCount <= 0
+        ? null
+        : alignCount > 0
+          ? alignDivisions(low, high, alignCount)
+          : niceDivisions(low, high, niceTickCount);
+
+    return divisions ?? { min: low, max: high, count: 0 };
   }, [
     axis,
     fixedMin,
@@ -77,17 +92,36 @@ export const useYAxisScale = (
     beginAtZero,
     paddingRatio,
     niceTickCount,
+    alignTo,
   ]);
 
   // Края — примитивами: пока домен тот же, прокрутка не пересчитывает шкалу,
   // сетку и подписи оси.
-  const targetMin = useDerivedValue(
-    () => domainTarget.value?.[0] ?? NaN,
-    [domainTarget],
+  const targetMin = useDerivedValue(() => target.value?.min ?? NaN, [target]);
+  const targetMax = useDerivedValue(() => target.value?.max ?? NaN, [target]);
+
+  const divisionCount = useDerivedValue(
+    () => target.value?.count ?? 0,
+    [target],
   );
-  const targetMax = useDerivedValue(
-    () => domainTarget.value?.[1] ?? NaN,
-    [domainTarget],
+
+  const domainTarget = useDerivedValue<[number, number] | null>(
+    () =>
+      Number.isFinite(targetMin.value) && Number.isFinite(targetMax.value)
+        ? [targetMin.value, targetMax.value]
+        : null,
+    [targetMin, targetMax],
+  );
+  const divisions = useDerivedValue<AxisDivisions | null>(
+    () =>
+      divisionCount.value > 0
+        ? {
+            min: targetMin.value,
+            max: targetMax.value,
+            count: divisionCount.value,
+          }
+        : null,
+    [targetMin, targetMax, divisionCount],
   );
 
   const min = useSharedValue(NaN);
@@ -124,5 +158,5 @@ export const useYAxisScale = (
     );
   }, [targetMin, targetMax, min, max, from, to]);
 
-  return { scale, domainTarget };
+  return { scale, domainTarget, divisions, divisionCount };
 };

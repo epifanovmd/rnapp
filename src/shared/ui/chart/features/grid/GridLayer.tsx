@@ -8,6 +8,7 @@ import {
   scaleToRange,
   useAxisTicks,
   useChartGeometry,
+  useYAxisTicks,
 } from "../../core";
 import type { GridLayerProps } from "./types";
 
@@ -31,7 +32,7 @@ export const GridLayer = React.memo(
     const yScale = yScales[yAxis];
     const intervals = dashArray ?? DASH_PRESETS[lineType];
     const xTickSet = useAxisTicks(xScale, xTicks, xTickCount);
-    const yTickSet = useAxisTicks(yScale, yTicks, yTickCount);
+    const yTickSet = useYAxisTicks(yAxis, yTicks, yTickCount);
     const { left, right, top, bottom } = plot;
 
     const xPath = useDerivedValue(() => {

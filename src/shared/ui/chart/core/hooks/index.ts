@@ -7,3 +7,4 @@ export * from "./useSyncedSharedValue";
 export * from "./useTrendColor";
 export * from "./useVisibleSlices";
 export * from "./useYAxisScale";
+export * from "./useYAxisTicks";

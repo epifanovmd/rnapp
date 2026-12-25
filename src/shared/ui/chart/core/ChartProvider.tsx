@@ -12,7 +12,7 @@ import {
   ChartSeriesContext,
   ChartSeriesContextValue,
 } from "./context";
-import { packSeries } from "./data/series-columns";
+import { packSeries, resolveYAxis } from "./data/series-columns";
 import {
   useActivePoints,
   useDomain,
@@ -90,7 +90,18 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   const slices = useVisibleSlices(seriesShared, view, Math.max(plot.width, 16));
 
   const left = useYAxisScale("left", slices, plot, yAxes.left);
-  const right = useYAxisScale("right", slices, plot, yAxes.right);
+  // Общие интервалы — только когда у правой оси есть серии: иначе левая
+  // делится, как обычно.
+  const aligned =
+    yAxes.right.alignTicks !== false &&
+    series.some(item => resolveYAxis(item) === "right");
+  const right = useYAxisScale(
+    "right",
+    slices,
+    plot,
+    yAxes.right,
+    aligned ? left.divisionCount : undefined,
+  );
 
   const active1 = useActiveIndices(
     seriesShared,
@@ -116,6 +127,9 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
       xScale,
       yScale: left.scale,
       yScales: { left: left.scale, right: right.scale },
+      yDivisions: aligned
+        ? { left: left.divisions, right: right.divisions }
+        : undefined,
       yDomainTarget: left.domainTarget,
       viewport,
     }),
@@ -125,7 +139,10 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
       xScale,
       left.scale,
       left.domainTarget,
+      left.divisions,
       right.scale,
+      right.divisions,
+      aligned,
       viewport,
     ],
   );

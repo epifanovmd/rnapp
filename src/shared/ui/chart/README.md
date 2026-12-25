@@ -37,7 +37,9 @@ summary: Графики на Skia и Reanimated — серии до миллио
 - `core/viewport`, `core/interaction` — окно и жесты. Перекрестие и навигация исключают
   друг друга: `inspecting` не даёт двигать окно, `navigating` — включить перекрестие.
 - Две оси Y: `series.yAxis` выбирает шкалу, `Chart.rightAxis` настраивает правую. Слой
-  серии берёт шкалу через `useSeriesYScale`, слой оси — `yScales[yAxis]`.
+  серии берёт шкалу через `useSeriesYScale`, слой оси — `yScales[yAxis]`. Правая ось
+  делится на столько же интервалов, сколько левая (`alignDivisions`), и линии сетки
+  подписаны с обеих сторон; отключается `rightAxis.alignTicks: false`.
 - `Chart.yInclude` / `rightAxis.include` — значения, которые авто-домен включает всегда
   (пороги): домен считает график, слой-порог на него не влияет.
 - `core/visibility` — `OffscreenFreeze`: за краем экрана график не обновляется из React, а

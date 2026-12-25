@@ -9,8 +9,8 @@ import {
   isInScaleRange,
   matchChartFont,
   scaleToRange,
-  useAxisTicks,
   useChartGeometry,
+  useYAxisTicks,
 } from "../../core";
 import { AxisLabelsNode } from "./AxisLabelsNode";
 import type { AxisLayerBaseProps } from "./types";
@@ -65,7 +65,7 @@ export const AxisLayerY = React.memo(
       [formatLabel, mode],
     );
 
-    const ticks = useAxisTicks(yScale, mode, tickCount, LABEL_EXTEND);
+    const ticks = useYAxisTicks(yAxis, mode, tickCount, LABEL_EXTEND);
     const labels = useAxisLabels(ticks, format, font);
 
     const isRight = position === "right";

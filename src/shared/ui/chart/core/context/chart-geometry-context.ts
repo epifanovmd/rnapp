@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { DerivedValue } from "react-native-reanimated";
 
+import type { AxisDivisions } from "../scale/axis-divisions";
 import type { LinearScale } from "../scale/linear-scale";
 import type { ChartDimensions, ChartPlotRect, ChartYAxisId } from "../types";
 import type { ChartViewport } from "../viewport/useChartViewport";
@@ -15,6 +16,8 @@ export interface ChartGeometryContextValue {
   yScale: DerivedValue<LinearScale>;
   /** Шкалы обеих осей Y; серии — по своей, см. `useSeriesYScale`. */
   yScales: Record<ChartYAxisId, DerivedValue<LinearScale>>;
+  /** Общие интервалы осей Y; не заданы — каждая ось делится сама. */
+  yDivisions?: Record<ChartYAxisId, DerivedValue<AxisDivisions | null>>;
   /** Целевой домен левой оси Y — без анимации; `null` — данных нет. */
   yDomainTarget: DerivedValue<[number, number] | null>;
   viewport: ChartViewport;

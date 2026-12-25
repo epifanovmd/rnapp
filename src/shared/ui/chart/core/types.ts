@@ -97,6 +97,16 @@ export interface ChartYAxisOptions {
   animate?: boolean;
 }
 
+/** Правая ось Y. */
+export interface ChartRightAxisOptions extends ChartYAxisOptions {
+  /**
+   * Делить ось на столько же интервалов, сколько левую: линии одной сетки
+   * подписаны с обеих сторон. Работает, пока у обеих осей авто-домен с
+   * округлением. По умолчанию `true`.
+   */
+  alignTicks?: boolean;
+}
+
 /** Слой-компонент, рендерящийся внутри `<Chart>` (как `children`) или в `overlay`. */
 export type ChartLayerComponent<P = any> = FC<P>;
 
@@ -142,7 +152,7 @@ export interface ChartProps {
    * Вторая ось Y — для серий с `yAxis: "right"`. Незаданные настройки, кроме
    * домена, — как у левой.
    */
-  rightAxis?: ChartYAxisOptions;
+  rightAxis?: ChartRightAxisOptions;
   /**
    * Окно просмотра по X (`useChartViewport`): программная смена, пресеты,
    * навигатор, синхронизация графиков. Без него — внутреннее окно на все данные.
@@ -194,7 +204,7 @@ export interface ChartProviderProps {
   viewport: ChartViewport;
   xDomain?: [number, number];
   /** Обе оси Y с подставленными умолчаниями. */
-  yAxes: Record<ChartYAxisId, ChartYAxisOptions>;
+  yAxes: { left: ChartYAxisOptions; right: ChartRightAxisOptions };
   xPaddingRatio?: number;
   xReverse?: boolean;
   onChange?: (

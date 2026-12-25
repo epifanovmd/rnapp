@@ -1,3 +1,4 @@
+import { AxisDivisions, divisionValues } from "../scale/axis-divisions";
 import type { LinearScale } from "../scale/linear-scale";
 import { divideTicks, niceStep, niceTicks, unitMagnitude } from "./nice-ticks";
 import { timeTicks, TimeTickUnit } from "./time-ticks";
@@ -29,6 +30,37 @@ export interface TickSet extends AxisTickInfo {
   /** Меняется, только когда меняется набор значений. */
   key: string;
 }
+
+const tickKey = (
+  mode: string,
+  unit: TimeTickUnit | null,
+  magnitude: number,
+  values: number[],
+): string => {
+  "worklet";
+
+  return `${mode}|${unit ?? ""}|${magnitude}|${values.length}|${
+    values[0] ?? ""
+  }|${values[values.length - 1] ?? ""}`;
+};
+
+/** Деления по границам интервалов оси. */
+export const divisionTicks = (
+  divisions: AxisDivisions,
+  count: number,
+): TickSet => {
+  "worklet";
+
+  const values = divisionValues(divisions, count);
+
+  return {
+    values,
+    unit: null,
+    magnitude: 1,
+    step: values.length > 1 ? values[1] - values[0] : 0,
+    key: tickKey("divisions", null, 1, values),
+  };
+};
 
 /**
  * Деления домена шкалы. `extend` — доля ширины домена, на которую деления
@@ -77,10 +109,7 @@ export const computeTicks = (
     }
   }
 
-  const last = values.length - 1;
-  const key = `${mode}|${unit ?? ""}|${magnitude}|${values.length}|${
-    values[0] ?? ""
-  }|${values[last] ?? ""}`;
+  const key = tickKey(mode, unit, magnitude, values);
 
   return { values, unit, magnitude, step, key };
 };
