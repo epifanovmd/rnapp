@@ -54,3 +54,33 @@ export const resolveTextFieldLabelLayout = ({
     minHeight: height + REST_INSET * 2,
   };
 };
+
+/** Размер шрифта подписи: на месте значения и над ним. */
+export interface ITextFieldLabelFonts {
+  rest: number;
+  active: number;
+}
+
+/**
+ * Трансформ подписи (worklet) при `progress` 0 — покой, 1 — над значением.
+ * Раскладка подписи сразу конечная (`active`), а путь к ней — масштаб и сдвиг
+ * от левого верхнего угла: размер текста и середина строки на экране зависят
+ * только от `progress`, поэтому смена раскладки не видна.
+ */
+export const textFieldLabelTransform = (
+  progress: number,
+  active: boolean,
+  fonts: ITextFieldLabelFonts,
+) => {
+  "worklet";
+
+  const fontSize = fonts.rest + (fonts.active - fonts.rest) * progress;
+  const scale = fontSize / (active ? fonts.active : fonts.rest);
+  const restCenter = REST_INSET + FIELD_VALUE_LINE / 2;
+  const activeCenter = ACTIVE_TOP + FIELD_CAPTION_LINE / 2;
+  const center = restCenter + (activeCenter - restCenter) * progress;
+  const top = active ? ACTIVE_TOP : REST_INSET;
+  const line = active ? FIELD_CAPTION_LINE : FIELD_VALUE_LINE;
+
+  return { translateY: center - (line / 2) * scale - top, scale };
+};

@@ -1,12 +1,14 @@
 import { useTheme } from "@shared/lib/theme";
-import React, { FC, memo, useCallback } from "react";
+import React, { FC, memo, useCallback, useEffect } from "react";
 import { LayoutChangeEvent, StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
+  useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 
 import { getTextStyle } from "../../text";
+import { textFieldLabelTransform } from "../text-field-label-layout";
 
 export interface ITextFieldLabelProps {
   label: string;
@@ -27,6 +29,7 @@ export interface ITextFieldLabelProps {
 
 const CAPTION = getTextStyle("Caption_M3");
 const BODY = getTextStyle("Body_M2");
+const FONTS = { rest: BODY.fontSize, active: CAPTION.fontSize };
 
 /**
  * Плавающий label: уменьшается и подкрашивается при активности/ошибке; длинный переносится в ширину поля.
@@ -35,21 +38,33 @@ export const TextFieldLabel: FC<ITextFieldLabelProps> = memo(
   ({ label, active, focused, error, duration, top, onLayout }) => {
     const { colors } = useTheme();
 
+    const progress = useSharedValue(active ? 1 : 0);
+
+    useEffect(() => {
+      progress.value = withTiming(active ? 1 : 0, { duration });
+    }, [active, duration, progress]);
+
+    // Типографика и место — сразу конечные, движение — трансформом: текст не
+    // перемеряется на каждом кадре. Всё в одном стиле — меняется в одном кадре.
     const animatedStyle = useAnimatedStyle(() => {
       const color = error
         ? colors.danger
         : focused
           ? colors.primary
           : colors.textSecondary;
-      const textStyle = active ? CAPTION : BODY;
+      const { translateY, scale } = textFieldLabelTransform(
+        progress.value,
+        active,
+        FONTS,
+      );
 
       return {
-        ...textStyle,
-        fontSize: withTiming(textStyle.fontSize, { duration }),
-        top: withTiming(top, { duration }),
+        ...(active ? CAPTION : BODY),
+        top,
         color: withTiming(color, { duration }),
+        transform: [{ translateY }, { scale }],
       };
-    }, [active, focused, error, colors, duration, top]);
+    }, [active, focused, error, colors, duration, top, progress]);
 
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
@@ -74,5 +89,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
+    transformOrigin: "left top",
   },
 });

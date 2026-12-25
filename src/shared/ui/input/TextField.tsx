@@ -163,13 +163,6 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
     });
     const inputOffset = labelActive ? labelLayout.inputOffset : 0;
 
-    const inputRowStyle = useAnimatedStyle(
-      () => ({
-        paddingTop: withTiming(inputOffset, { duration }),
-      }),
-      [inputOffset, duration],
-    );
-
     const handleLabelLayout = useCallback(
       (height: number, measuredActive: boolean) => {
         if (measuredActive) {
@@ -263,7 +256,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
                 onLayout={handleLabelLayout}
               />
             )}
-            <Animated.View style={[styles.inputRow, inputRowStyle]}>
+            <View style={[styles.inputRow, { paddingTop: inputOffset }]}>
               {showHintLeft && (
                 <Animated.Text
                   style={[
@@ -313,7 +306,7 @@ export const TextField = forwardRef<RNTextInput, ITextFieldProps>(
                   {hint}
                 </Animated.Text>
               )}
-            </Animated.View>
+            </View>
           </View>
           <TextFieldAccessories
             alignTop={!!multiline}
