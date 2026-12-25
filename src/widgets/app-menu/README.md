@@ -19,7 +19,8 @@ summary: Меню вкладки «Настройки» — профиль, ра
 - `model/constants.ts` — `APP_MENU_GROUPS`: «Аккаунт» (Security, Audit), «Данные» (Files).
   Пункт с полем `permission` скрывается без права (`IUserStore.can`), пустая группа — тоже.
 - `model/useMenuProfile.ts` — имя, логин и аватар из `IUserStore.model`; читать в observer.
-- `ui/AppMenu.tsx`: карточка `AppMenuProfile` (тап → Profile), при `reveal` — в
+  Сравнение по содержимому: те же данные меню не перерисовывают.
+- `AppMenu.tsx`: карточка `AppMenuProfile` (тап → Profile), при `reveal` — в
   `ScrollRevealAnchor`; группы пунктов (`ListItem` → `navigate(route)`); группа «Приложение» —
   `ThemeMenuItem` и `BiometricMenuItem`; `SignOutButton`; версия `APP_VERSION`.
 - `ui/AppMenuNavbar.tsx`: `NavbarReveal` по `reveal.progress` показывает заголовок, а когда

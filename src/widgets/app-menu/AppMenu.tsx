@@ -8,11 +8,11 @@ import { Col, ListItem, ScrollRevealAnchor, Text } from "@shared/ui";
 import { observer } from "mobx-react-lite";
 import React, { FC } from "react";
 
-import { APP_MENU_GROUPS } from "../model/constants";
-import { useMenuProfile } from "../model/useMenuProfile";
-import { AppMenuGroup } from "./AppMenuGroup";
-import { AppMenuProfile } from "./AppMenuProfile";
-import { ThemeMenuItem } from "./ThemeMenuItem";
+import { APP_MENU_GROUPS } from "./model/constants";
+import { useMenuProfile } from "./model/useMenuProfile";
+import { AppMenuGroup } from "./ui/AppMenuGroup";
+import { AppMenuProfile } from "./ui/AppMenuProfile";
+import { ThemeMenuItem } from "./ui/ThemeMenuItem";
 
 interface IAppMenuProps {
   /** Переход карточки профиля в навбар (`AppMenuNavbar`) при прокрутке. */

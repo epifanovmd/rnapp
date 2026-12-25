@@ -10,28 +10,31 @@ summary: Нижний таб-бар приложения — компонент 
 
 ## Public API
 
-| Экспорт                                                    | Что                                                                    |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `AppTabBar`, `IAppTabBarProps`                             | `tabBar` для bottom-tabs; `hideMode` + пропсы вида `ITabBarAppearance` |
-| `TabBarProvider`, `useTabBar`                              | контекст панели (`createBarContext`); хук без провайдера кидает ошибку |
-| `useTabBarHeight`                                          | измеренная высота панели — нижний отступ контента                      |
-| `useTabBarScrollSync`                                      | поведение «спрятать/показать» по `IScrollValues` экрана                |
-| `useTabBarStyle`, `TTabBarHideMode`                        | анимированный стиль скрытия: `slide` / `shrink` / `none`               |
-| `accumulateToggle`, `TTabBarToggle`, `ITabBarToggleResult` | чистый worklet накопления порога                                       |
+| Экспорт                             | Что                                                                    |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `AppTabBar`, `IAppTabBarProps`      | `tabBar` для bottom-tabs; `hideMode` + пропсы вида `ITabBarAppearance` |
+| `TabBarProvider`, `useTabBar`       | контекст панели (`createBarContext`); хук без провайдера кидает ошибку |
+| `useTabBarHeight`                   | измеренная высота панели — нижний отступ контента                      |
+| `useTabBarScrollSync`               | поведение «спрятать/показать» по `IScrollValues` экрана                |
+| `useTabBarStyle`, `TTabBarHideMode` | анимированный стиль скрытия: `slide` / `shrink` / `none`               |
 
 ## Устройство
 
-- Плоский слайс без сегментов. Состояние панели — `IBar` из `@shared/lib/bars` (offset,
-  height, show/hide).
-- `AppTabBar`: вкладки из опций экранов (`title`/`tabBarLabel`, `tabBarIcon`, `tabBarBadge`);
-  `tabPress` с `canPreventDefault`, `tabLongPress`; смена индекса вызывает `tabBar.show()`.
-  Высота пишется в `onLayout`; у плавающего варианта (`variant` по умолчанию `floating`) к ней
-  добавляется нижний safe area.
-- `useTabBarScrollSync`: у края списка (`resolveScrollEdge`) — сразу show/hide; иначе
-  `accumulateToggle` копит дельту в одну сторону до 12 px и сбрасывает накопление после команды.
-  Накопление сбрасывается и при показе панели, и вне фокуса экрана.
-- `useTabBarStyle`: `shrink` — масштаб до 0.7 и сдвиг вниз по `barProgress`; `slide` —
-  `translateY: offset`.
+- `AppTabBar` — только разметка и связывание хуков из `model/`. Состояние панели — `IBar`
+  из `@shared/lib/bars` (offset, height, show/hide), контекст — `model/tab-bar-context`.
+- `useTabBarItems` — вкладки из опций экранов (`toTabBarItem`: `title`/`tabBarLabel`,
+  `tabBarIcon`, `tabBarBadge`), стабильны по содержимому: переключение перерисовывает только
+  прежнюю и новую вкладку.
+- `useTabBarEvents` — `tabPress` с `canPreventDefault`, `tabLongPress`.
+- `useTabBarLayout` — высота в `onLayout`; у плавающего варианта (`variant` по умолчанию
+  `floating`) к ней добавляется нижний safe area.
+- `useShowTabBarOnChange` — смена вкладки показывает панель.
+- `useTabBarScrollSync` — решение по тику принимает `resolveScrollToggle`: у края списка
+  (`resolveScrollEdge`) — сразу show/hide; иначе `accumulateToggle` копит дельту в одну сторону
+  до 12 px и сбрасывает накопление после команды. Накопление сбрасывается и при показе панели,
+  и на фокусе и уходе с экрана.
+- `useTabBarStyle` / `tabBarHideStyle`: `shrink` — масштаб до 0.7 и сдвиг вниз по `barProgress`;
+  `slide` — `translateY: offset`.
 
 ## Зависимости
 
@@ -45,4 +48,6 @@ summary: Нижний таб-бар приложения — компонент 
 - `useTabBarScrollSync` захватывает shared values по одному: захват объекта телеметрии целиком
   клонировал бы его на UI-поток.
 - Без сброса накопления после команды каждый следующий кадр скролла повторял бы hide/show и
-  перезапускал анимацию (покрыто `__tests__/tab-bar-toggle.test.ts`).
+  перезапускал анимацию (покрыто `model/__tests__/tab-bar-toggle.test.ts`).
+- Фокус в `useTabBarScrollSync` — слушателем (`useFocusEffect`), не `useIsFocused`: тот
+  перерисовывал бы весь экран на каждом переходе.

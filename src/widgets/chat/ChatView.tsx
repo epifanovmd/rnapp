@@ -6,14 +6,14 @@ import { InputBar, KeyboardInputBar } from "@shared/ui/input-bar";
 import React, { FC, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSharedValue } from "react-native-reanimated";
 
-import { isInputActionOrphaned } from "../model/chat-input-action";
-import { buildChatRows, indexMessagesById } from "../model/chat-rows";
-import { useChatComposer } from "../model/useChatComposer";
-import { useChatListInset } from "../model/useChatListInset";
-import { useChatQuoteNavigation } from "../model/useChatQuoteNavigation";
-import { useChatScrollRestore } from "../model/useChatScrollRestore";
-import { ChatList } from "./ChatList";
-import { ChatScrollToEndButton } from "./ChatScrollToEndButton";
+import { isInputActionOrphaned } from "./model/chat-input-action";
+import { buildChatRows, indexMessagesById } from "./model/chat-rows";
+import { useChatComposer } from "./model/useChatComposer";
+import { useChatListInset } from "./model/useChatListInset";
+import { useChatQuoteNavigation } from "./model/useChatQuoteNavigation";
+import { useChatScrollRestore } from "./model/useChatScrollRestore";
+import { ChatList } from "./ui/ChatList";
+import { ChatScrollToEndButton } from "./ui/ChatScrollToEndButton";
 
 export interface IChatViewProps {
   /** Переписка: под её ключом хранится позиция скролла. */

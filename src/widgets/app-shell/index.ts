@@ -1,5 +1,9 @@
-export * from "./AppTabBar";
-export * from "./tab-bar";
-export * from "./tab-bar-toggle";
-export * from "./use-tab-bar-scroll-sync";
-export * from "./use-tab-bar-style";
+export { AppTabBar, type IAppTabBarProps } from "./AppTabBar";
+export {
+  TabBarProvider,
+  useTabBar,
+  useTabBarHeight,
+} from "./model/tab-bar-context";
+export type { TTabBarHideMode } from "./model/tab-bar-hide-style";
+export { useTabBarScrollSync } from "./model/useTabBarScrollSync";
+export { useTabBarStyle } from "./model/useTabBarStyle";

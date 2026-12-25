@@ -1,2 +1,2 @@
-export { AppMenu } from "./ui/AppMenu";
+export { AppMenu } from "./AppMenu";
 export { AppMenuNavbar } from "./ui/AppMenuNavbar";

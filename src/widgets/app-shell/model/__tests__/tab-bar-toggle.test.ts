@@ -1,4 +1,4 @@
-import { accumulateToggle } from "../tab-bar-toggle";
+import { accumulateToggle, resolveScrollToggle } from "../tab-bar-toggle";
 
 describe("accumulateToggle", () => {
   it("копит в одну сторону и переключает после порога", () => {
@@ -23,5 +23,27 @@ describe("accumulateToggle", () => {
       accumulated: -3,
       command: "none",
     });
+  });
+});
+
+describe("resolveScrollToggle", () => {
+  it("у края — сразу и со сбросом накопления", () => {
+    expect(resolveScrollToggle(10, 1, "top")).toEqual({
+      accumulated: 0,
+      command: "show",
+    });
+    expect(resolveScrollToggle(-10, -1, "bottom")).toEqual({
+      accumulated: 0,
+      command: "hide",
+    });
+  });
+
+  it("между краями — после порога", () => {
+    expect(resolveScrollToggle(0, 5, null).command).toBe("none");
+    expect(resolveScrollToggle(10, 5, null).command).toBe("hide");
+  });
+
+  it("worklet", () => {
+    expect(resolveScrollToggle.toString()).toMatch(/["']worklet["']/);
   });
 });

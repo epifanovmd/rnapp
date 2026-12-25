@@ -18,7 +18,7 @@ summary: Экран переписки — список сообщений на 
 
 ## Устройство
 
-`ui/ChatView.tsx` только собирает хуки `model/`:
+`ChatView.tsx` только собирает хуки `model/`:
 
 - `chat-rows.ts` — строки `message | day`, `dayIndices` (якоря прилипания), `indexMessagesById`
   (поиск цитат), тип контейнера `message:<kind>`, фиксированная высота разделителя.

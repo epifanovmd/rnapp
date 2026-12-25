@@ -1,3 +1,5 @@
+import type { TBarScrollEdge } from "@shared/lib/bars";
+
 /** Решение toggle-накопления: скрыть, показать или ничего не делать */
 export type TTabBarToggle = "hide" | "show" | "none";
 
@@ -33,4 +35,25 @@ export const accumulateToggle = (
   }
 
   return { accumulated: next, command: "none" };
+};
+
+/** Дистанция скролла в одну сторону для переключения панели, px. */
+const TOGGLE_THRESHOLD = 12;
+
+/**
+ * Решение по тику скролла (worklet): у края списка — сразу (вверху показать,
+ * внизу спрятать), между краями — после накопления порога.
+ */
+export const resolveScrollToggle = (
+  accumulated: number,
+  delta: number,
+  edge: TBarScrollEdge,
+): ITabBarToggleResult => {
+  "worklet";
+
+  if (edge) {
+    return { accumulated: 0, command: edge === "top" ? "show" : "hide" };
+  }
+
+  return accumulateToggle(accumulated, delta, TOGGLE_THRESHOLD);
 };
