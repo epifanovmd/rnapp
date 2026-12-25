@@ -6,7 +6,7 @@ import {
   useDerivedValue,
 } from "react-native-reanimated";
 
-import type { LinearScale, SkFont } from "../../core";
+import { layoutGlyphs, LinearScale, SkFont } from "../../core";
 import { AxisLabelPlacer, layoutAxisLabels } from "./layout-axis-labels";
 import type { AxisLabels } from "./useAxisLabels";
 
@@ -18,11 +18,6 @@ interface AxisLabelsNodeProps {
   fontSize: number;
   color: string;
   background?: string;
-}
-
-interface PositionedGlyph {
-  id: number;
-  pos: { x: number; y: number };
 }
 
 /** Все подписи оси одним узлом глифов: позиции — на UI-потоке. */
@@ -40,24 +35,10 @@ export const AxisLabelsNode: FC<AxisLabelsNodeProps> = ({
     [labels, scale, place],
   );
 
-  const glyphs = useDerivedValue(() => {
-    const result: PositionedGlyph[] = [];
-
-    for (const { index, x, y } of placed.value) {
-      const run = labels.value.runs[index];
-
-      if (!run) continue;
-
-      for (let glyph = 0; glyph < run.ids.length; glyph++) {
-        result.push({
-          id: run.ids[glyph],
-          pos: { x: x + run.offsets[glyph], y },
-        });
-      }
-    }
-
-    return result;
-  }, [placed, labels]);
+  const glyphs = useDerivedValue(
+    () => layoutGlyphs(labels.value.runs, placed.value),
+    [placed, labels],
+  );
 
   const hasBackground = background !== undefined;
   const boxes = useDerivedValue(() => {

@@ -1,5 +1,6 @@
 import type { PointColumns } from "../../data/point-columns";
 import {
+  buildGroupLodLevels,
   buildLodLevels,
   lowerBoundX,
   nearestIndexX,
@@ -168,6 +169,35 @@ describe("sliceExtent", () => {
     expect(sliceExtent(points, { level: 0, from: 3, to: 4 }, 3.2, 3.8)).toEqual(
       [30, 40],
     );
+  });
+});
+
+describe("buildGroupLodLevels", () => {
+  it("одна серия — те же точки, что у buildLodLevels", () => {
+    const data = line(5000, x => (x % 700 < 40 ? NaN : Math.sin(x * 1.7) * x));
+
+    expect(buildGroupLodLevels([data], data.ys, data.ys)[0]).toEqual(
+      buildLodLevels(data),
+    );
+  });
+});
+
+describe("диапазон", () => {
+  const range: PointColumns = {
+    ...line(4096, () => 10),
+    bases: Float64Array.from({ length: 4096 }, (_, x) => (x === 777 ? -90 : 5)),
+  };
+
+  it("провал нижней границы виден на всех уровнях", () => {
+    for (const { bases } of buildLodLevels(range)) {
+      expect(Math.min(...bases!)).toBe(-90);
+    }
+  });
+
+  it("экстент — по обеим границам", () => {
+    expect(
+      sliceExtent(range, { level: 0, from: 700, to: 800 }, 700, 800),
+    ).toEqual([-90, 10]);
   });
 });
 

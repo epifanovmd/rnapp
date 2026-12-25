@@ -3,6 +3,7 @@ export * from "./chip-label";
 export * from "./clip-to-plot";
 export * from "./compute-trend-direction";
 export * from "./dash-pattern";
+export * from "./glyph-run";
 export * from "./label-style";
 export * from "./plot-rect";
 export * from "./select-series";

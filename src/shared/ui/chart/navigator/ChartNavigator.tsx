@@ -1,12 +1,19 @@
 import React, { FC, useCallback, useState } from "react";
 import { LayoutChangeEvent } from "react-native";
 
-import { ChartViewport, IChartSeries, OffscreenFreeze } from "../core";
+import {
+  ChartViewport,
+  IChartSeries,
+  OffscreenFreeze,
+  StackMode,
+} from "../core";
 import { NavigatorCanvas } from "./NavigatorCanvas";
 
 export interface ChartNavigatorProps {
   series: IChartSeries[];
   viewport: ChartViewport;
+  /** Как у основного графика. */
+  stackMode?: StackMode;
   /** Высота, px. По умолчанию 48. */
   height?: number;
   /** Отступы по X — как у основного графика, чтобы рамка совпала с ним по краям. */
@@ -28,6 +35,7 @@ export interface ChartNavigatorProps {
 export const ChartNavigator: FC<ChartNavigatorProps> = ({
   series,
   viewport,
+  stackMode,
   height = 48,
   paddingLeft = 16,
   paddingRight = 16,
@@ -48,6 +56,7 @@ export const ChartNavigator: FC<ChartNavigatorProps> = ({
         <NavigatorCanvas
           series={series}
           viewport={viewport}
+          stackMode={stackMode}
           width={width}
           height={height}
           paddingLeft={paddingLeft}

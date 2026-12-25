@@ -8,7 +8,7 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { AxisTickInfo, SkFont, TickSet } from "../../core";
-import { GlyphRun, shapeGlyphs } from "./glyph-run";
+import { GlyphRun, shapeGlyphs } from "../../core";
 
 /** Подписи делений: значения, глифы и ширины — выровнены по индексу. */
 export interface AxisLabels {

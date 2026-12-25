@@ -38,7 +38,11 @@ export interface AreaLayerProps {
   seriesId?: string;
 }
 
-/** Слой заливки (area) под линиями графика. */
+/**
+ * Слой заливки: под линией, в стопке (`series.stack`) — между соседними
+ * сериями, у диапазона (`ChartDatum.low`) — между границами. Для стопки обычно
+ * нужен `gradient={false}`.
+ */
 export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
   visible = true,
   curve = "linear",

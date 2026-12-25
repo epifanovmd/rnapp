@@ -17,11 +17,110 @@ const MIN_LEVEL_LENGTH = 64;
 const BUCKET = 4;
 
 /**
- * Следующий уровень: min-max каждой корзины — пики не теряются. Корзина
- * целиком из разрыва остаётся разрывом; разрыв уже корзины (пары пикселей
- * на экране) на этом уровне не виден.
+ * Индексы точек следующего уровня: минимум по `lows` и максимум по `highs`
+ * каждой корзины — пики не теряются. Корзина целиком из разрыва остаётся
+ * разрывом; разрыв уже корзины (пары пикселей на экране) на этом уровне не
+ * виден.
  */
-const decimate = ({ xs, ys }: PointColumns): PointColumns => {
+const pickIndices = (lows: Float64Array, highs: Float64Array): Int32Array => {
+  "worklet";
+
+  const count = lows.length;
+  const indices = new Int32Array(Math.ceil(count / BUCKET) * 2);
+  let length = 0;
+
+  for (let start = 0; start < count; start += BUCKET) {
+    const end = Math.min(start + BUCKET, count);
+    let minIndex = start;
+    let maxIndex = start;
+    let min = Infinity;
+    let max = -Infinity;
+
+    for (let index = start; index < end; index++) {
+      if (lows[index] < min) {
+        min = lows[index];
+        minIndex = index;
+      }
+      if (highs[index] > max) {
+        max = highs[index];
+        maxIndex = index;
+      }
+    }
+
+    // В разрыве остаются оба края: он редеет вдвое, как и данные вокруг.
+    if (min > max) maxIndex = end - 1;
+
+    indices[length++] = Math.min(minIndex, maxIndex);
+    if (minIndex !== maxIndex) {
+      indices[length++] = Math.max(minIndex, maxIndex);
+    }
+  }
+
+  return length === indices.length ? indices : indices.slice(0, length);
+};
+
+const takeValues = (
+  values: Float64Array,
+  indices: Int32Array,
+): Float64Array => {
+  "worklet";
+
+  const taken = new Float64Array(indices.length);
+
+  for (let index = 0; index < indices.length; index++) {
+    taken[index] = values[indices[index]];
+  }
+
+  return taken;
+};
+
+/**
+ * Пирамиды min-max прореживания с общим выбором точек — по огибающей всех
+ * `group`: соседние области стопки остаются встык. Каждый уровень примерно
+ * вдвое короче предыдущего, пока не станет короче `MIN_LEVEL_LENGTH * 2`.
+ * Сумма длин уровней ≈ длина данных; строится один раз на смену данных.
+ */
+export const buildGroupLodLevels = (
+  group: PointColumns[],
+  lows: Float64Array,
+  highs: Float64Array,
+): LodLevels[] => {
+  "worklet";
+
+  const result: LodLevels[] = group.map(columns => [columns]);
+  // Границы одной линии совпадают — второй массив не нужен.
+  let nextLows = lows;
+  let nextHighs = highs;
+
+  while (nextLows.length > MIN_LEVEL_LENGTH * 2) {
+    const indices = pickIndices(nextLows, nextHighs);
+
+    if (indices.length >= nextLows.length) break;
+
+    for (const levels of result) {
+      const { xs, ys, bases } = levels[levels.length - 1];
+
+      levels.push({
+        xs: takeValues(xs, indices),
+        ys: takeValues(ys, indices),
+        bases: bases && takeValues(bases, indices),
+      });
+    }
+
+    const sameEdges = nextLows === nextHighs;
+
+    nextLows = takeValues(nextLows, indices);
+    nextHighs = sameEdges ? nextLows : takeValues(nextHighs, indices);
+  }
+
+  return result;
+};
+
+/**
+ * Следующий уровень обычной серии — тот же выбор точек, что в `pickIndices`,
+ * но одним проходом: на миллионе точек экономит около 100 мс.
+ */
+const decimateLine = ({ xs, ys }: PointColumns): PointColumns => {
   "worklet";
 
   const count = xs.length;
@@ -50,7 +149,6 @@ const decimate = ({ xs, ys }: PointColumns): PointColumns => {
       }
     }
 
-    // В разрыве остаются оба края: он редеет вдвое, как и данные вокруг.
     if (min > max) maxIndex = end - 1;
 
     const first = Math.min(minIndex, maxIndex);
@@ -71,19 +169,19 @@ const decimate = ({ xs, ys }: PointColumns): PointColumns => {
     : { xs: nextXs.slice(0, length), ys: nextYs.slice(0, length) };
 };
 
-/**
- * Пирамида min-max прореживания: каждый уровень примерно вдвое короче
- * предыдущего, пока не станет короче `MIN_LEVEL_LENGTH * 2`. Сумма длин
- * уровней ≈ длина данных; строится один раз на смену данных.
- */
+/** Уровни детализации одной серии; у диапазона — по обеим его границам. */
 export const buildLodLevels = (data: PointColumns): LodLevels => {
   "worklet";
+
+  if (data.bases) {
+    return buildGroupLodLevels([data], data.bases, data.ys)[0];
+  }
 
   const levels: LodLevels = [data];
   let previous = data;
 
   while (previous.xs.length > MIN_LEVEL_LENGTH * 2) {
-    const next = decimate(previous);
+    const next = decimateLine(previous);
 
     if (next.xs.length >= previous.xs.length) break;
     levels.push(next);
@@ -195,7 +293,7 @@ export const visibleSlice = (
  * ни одной точки (окно между соседними) — по точкам среза за краями.
  */
 export const sliceExtent = (
-  { xs, ys }: PointColumns,
+  { xs, ys, bases }: PointColumns,
   slice: VisibleSlice,
   start: number,
   end: number,
@@ -210,13 +308,16 @@ export const sliceExtent = (
   for (let index = slice.from; index <= slice.to; index++) {
     const x = xs[index];
     const y = ys[index];
+    const base = bases ? bases[index] : y;
+    const low = base < y ? base : y;
+    const high = base > y ? base : y;
 
     if (x >= start && x <= end) {
-      if (y < min) min = y;
-      if (y > max) max = y;
+      if (low < min) min = low;
+      if (high > max) max = high;
     } else {
-      if (y < outerMin) outerMin = y;
-      if (y > outerMax) outerMax = y;
+      if (low < outerMin) outerMin = low;
+      if (high > outerMax) outerMax = high;
     }
   }
 

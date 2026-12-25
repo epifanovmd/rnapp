@@ -53,6 +53,8 @@ export interface LineLayerProps {
   connectGaps?: boolean;
   /** Рисовать через разрывы прямые отрезки другого вида; без него — пусто. */
   gapStyle?: LineGapStyle;
+  /** Рисовать и нижнюю границу — у диапазона (`low`) и стопки. По умолчанию `false`. */
+  showLow?: boolean;
   /** Фильтр по id серии (undefined — все серии). */
   seriesId?: string;
 }
@@ -76,6 +78,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   trendColors,
   connectGaps = false,
   gapStyle,
+  showLow = false,
   seriesId,
 }) => {
   const { series, seriesShared } = useChartSeries();
@@ -108,6 +111,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
             curve={curve}
             connectGaps={connectGaps}
             gapStyle={gapStyle}
+            showLow={showLow}
             color={item.color}
             colorByTrend={colorByTrend}
             trendCompare={trendCompare}

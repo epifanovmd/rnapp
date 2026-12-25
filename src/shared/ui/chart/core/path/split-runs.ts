@@ -28,23 +28,29 @@ export const splitRuns = (ys: Float64Array): PointRun[] => {
 };
 
 /** Только точки со значениями: линия идёт через разрывы. */
-export const dropGaps = ({ xs, ys }: PointColumns): PointColumns => {
+export const dropGaps = ({ xs, ys, bases }: PointColumns): PointColumns => {
   "worklet";
 
   const keptXs = new Float64Array(xs.length);
   const keptYs = new Float64Array(ys.length);
+  const keptBases = bases && new Float64Array(ys.length);
   let length = 0;
 
   for (let index = 0; index < ys.length; index++) {
     if (!Number.isNaN(ys[index])) {
       keptXs[length] = xs[index];
+      if (bases && keptBases) keptBases[length] = bases[index];
       keptYs[length++] = ys[index];
     }
   }
 
   return length === ys.length
-    ? { xs, ys }
-    : { xs: keptXs.slice(0, length), ys: keptYs.slice(0, length) };
+    ? { xs, ys, bases }
+    : {
+        xs: keptXs.slice(0, length),
+        ys: keptYs.slice(0, length),
+        bases: keptBases?.slice(0, length),
+      };
 };
 
 /**

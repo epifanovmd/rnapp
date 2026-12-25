@@ -244,3 +244,65 @@ export const createDualAxisSeries = (
     })),
   },
 ];
+
+/** Заказы по каналам за 180 дней: три серии одного порядка — для столбцов. */
+export const ORDER_SERIES: IChartSeries[] = [
+  { id: "app", label: "Приложение", base: 120, amp: 40 },
+  { id: "site", label: "Сайт", base: 80, amp: 25 },
+  { id: "store", label: "Магазин", base: 45, amp: 20 },
+].map(({ id, label, base, amp }, index) => ({
+  id,
+  label,
+  color: seriesColor(index),
+  data: range(180).map((day): ChartDatum => ({
+    x: START_DATE + day * DAY_MS,
+    y: Math.round(
+      base +
+        Math.sin(day / 11 + index) * amp +
+        Math.sin((day / 7) * Math.PI * 2) * amp * 0.5,
+    ),
+  })),
+}));
+
+const PROFIT = [12, 18, -6, -14, 9, 22, 31, 17, -4, 11, 26, 35];
+
+/** Прибыль по месяцам, млн ₽: есть и убытки. */
+export const createProfitSeries = (color: string): IChartSeries => ({
+  id: "profit",
+  label: "Прибыль",
+  color,
+  data: PROFIT.map((y, month) => ({
+    x: new Date(2025, month, 1).getTime(),
+    y,
+  })),
+});
+
+/** Суточный размах температуры: `low` — минимум, `y` — максимум. */
+export const createTemperatureRange = (color: string): IChartSeries => ({
+  id: "range",
+  label: "Размах",
+  color,
+  data: range(90).map((day): ChartDatum => {
+    const middle = 8 + Math.sin(day / 14) * 7;
+
+    return {
+      x: START_DATE + day * DAY_MS,
+      y: Math.round((middle + 4 + Math.sin(day * 1.3) * 1.5) * 10) / 10,
+      low: Math.round((middle - 4 - Math.cos(day * 0.9) * 1.5) * 10) / 10,
+    };
+  }),
+});
+
+/** Середина суточного размаха. */
+export const createTemperatureMiddle = (
+  source: IChartSeries,
+  color: string,
+): IChartSeries => ({
+  id: "middle",
+  label: "Средняя",
+  color,
+  data: source.data.map(({ x, y, low }) => ({
+    x,
+    y: Math.round((((y ?? 0) + (low ?? 0)) / 2) * 10) / 10,
+  })),
+});

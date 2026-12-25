@@ -6,7 +6,9 @@ import type { SeriesColumns } from "../../core";
 import {
   CurveType,
   emptyPath,
+  joinPaths,
   projectLine,
+  projectLowLine,
   TrendColorMap,
   TrendCompareMode,
   useChartGeometry,
@@ -25,6 +27,8 @@ export interface LineSeriesPathProps {
   connectGaps: boolean;
   /** Вид отрезков через разрывы; без него они не рисуются. */
   gapStyle?: LineGapStyle;
+  /** Рисовать и нижнюю границу. */
+  showLow: boolean;
   color: string;
   /** Красить по тренду вместо `color`. */
   colorByTrend: boolean;
@@ -44,6 +48,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   curve,
   connectGaps,
   gapStyle,
+  showLow,
   color,
   colorByTrend,
   trendCompare,
@@ -56,13 +61,15 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   const { xScale } = useChartGeometry();
   const yScale = useSeriesYScale(seriesId);
   const chunk = useSeriesPath(seriesId, { curve, connectGaps });
-  const path = useDerivedValue(
-    () =>
-      chunk.value
-        ? projectLine(chunk.value, xScale.value, yScale.value)
-        : emptyPath(),
-    [chunk, xScale, yScale],
-  );
+  const path = useDerivedValue(() => {
+    if (!chunk.value) return emptyPath();
+
+    const line = projectLine(chunk.value, xScale.value, yScale.value);
+
+    return showLow
+      ? joinPaths(line, projectLowLine(chunk.value, xScale.value, yScale.value))
+      : line;
+  }, [chunk, xScale, yScale, showLow]);
 
   const lineColor = useTrendColor({
     seriesShared,

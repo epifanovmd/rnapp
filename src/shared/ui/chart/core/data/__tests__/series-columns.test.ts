@@ -32,6 +32,17 @@ describe("packPoints", () => {
     expect(extent).toEqual({ xMin: 0, xMax: 2, yMin: 5, yMax: 5 });
   });
 
+  it("диапазон: низ — в bases и в экстенте", () => {
+    const { columns, extent } = packPoints([
+      { x: 0, y: 8, low: 2 },
+      { x: 1, y: 5 },
+      { x: 2, y: null, low: 1 },
+    ]);
+
+    expect([...columns.bases!]).toEqual([2, 5, NaN]);
+    expect(extent).toMatchObject({ yMin: 2, yMax: 8 });
+  });
+
   it("без точек — пустой экстент", () => {
     expect(packPoints([]).extent).toEqual(EMPTY_EXTENT);
   });

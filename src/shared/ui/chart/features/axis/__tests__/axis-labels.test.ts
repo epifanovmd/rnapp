@@ -1,4 +1,4 @@
-import { shapeGlyphs } from "../glyph-run";
+import { shapeGlyphs } from "../../../core/utils/glyph-run";
 import { layoutAxisLabels } from "../layout-axis-labels";
 
 const font = {

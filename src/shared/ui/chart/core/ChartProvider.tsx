@@ -26,6 +26,7 @@ import type { ChartProviderProps } from "./types";
 import { resolvePlotRect } from "./utils/plot-rect";
 import {
   autoMinSpan,
+  averageInterval,
   isRangeValid,
   lastRange,
   ViewRange,
@@ -43,15 +44,22 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   viewport,
   xDomain,
   yAxes,
+  stackMode = "normal",
+  xBandInset = false,
   xPaddingRatio,
   xReverse = false,
   onChange,
   children,
 }) => {
-  const packed = useMemo(() => packSeries(series), [series]);
+  const packed = useMemo(
+    () => packSeries(series, stackMode),
+    [series, stackMode],
+  );
+  const interval = useMemo(() => averageInterval(series), [series]);
+  const inset = xBandInset ? interval / 2 : 0;
   const bounds = useDomain(
-    packed.extent.xMin,
-    packed.extent.xMax,
+    packed.extent.xMin - inset,
+    packed.extent.xMax + inset,
     { paddingRatio: xPaddingRatio },
     xDomain,
   );
@@ -148,8 +156,14 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   );
 
   const seriesValue = useMemo<ChartSeriesContextValue>(
-    () => ({ series, seriesShared, slices }),
-    [series, seriesShared, slices],
+    () => ({
+      series,
+      columns: packed.columns,
+      interval,
+      seriesShared,
+      slices,
+    }),
+    [series, packed.columns, interval, seriesShared, slices],
   );
 
   const gestureValue = useMemo<ChartGestureContextValue>(

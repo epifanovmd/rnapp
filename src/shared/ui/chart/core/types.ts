@@ -1,6 +1,7 @@
 import type { FC, ReactNode } from "react";
 
 import type { ChartGestureContextValue } from "./context";
+import type { StackMode } from "./data/stack-series";
 import type { ChartYDomainResolver } from "./scale/y-domain";
 import type { ChartViewport } from "./viewport/useChartViewport";
 
@@ -12,6 +13,12 @@ export interface ChartDatum {
   x: number;
   /** Значение по оси Y (доменные координаты, не пиксели); `null` — разрыв: данных нет. */
   y: number | null;
+  /**
+   * Нижняя граница диапазона, `y` — верхняя: `AreaLayer` заливает между ними,
+   * `BarLayer` рисует столбец от `low` до `y`. Диапазон ли серия, определяется
+   * по первой точке. В стопке не учитывается.
+   */
+  low?: number;
   /** Текстовая подпись точки (даты, категории и т.п.) — используется форматтерами осей/тултипа/кроссхейра. */
   label?: string;
   /** Произвольные данные консьюмера, не используются самим движком. */
@@ -30,6 +37,11 @@ export interface IChartSeries {
   color: string;
   /** По какой оси Y рисовать. По умолчанию `"left"`. */
   yAxis?: ChartYAxisId;
+  /**
+   * Имя стопки: серии с одним именем складываются в порядке массива — и у
+   * столбцов, и у линий, и в домене Y (см. `Chart.stackMode`).
+   */
+  stack?: string;
   data: ChartDatum[];
 }
 
@@ -140,6 +152,10 @@ export interface ChartProps {
    * `yPaddingRatio`, `yNice`).
    */
   yDomain?: [number, number] | ChartYDomainResolver;
+  /** Как складывать серии со `stack`: значения или проценты от суммы. По умолчанию `"normal"`. */
+  stackMode?: StackMode;
+  /** Отступ в полшага точек по краям X — крайние столбцы не обрезаются. */
+  xBandInset?: boolean;
   /** Включать 0 в авто-домен Y. */
   beginAtZero?: boolean;
   /** Значения, которые авто-домен Y всегда включает: пороги, цели. */
@@ -205,6 +221,8 @@ export interface ChartProviderProps {
   xDomain?: [number, number];
   /** Обе оси Y с подставленными умолчаниями. */
   yAxes: { left: ChartYAxisOptions; right: ChartRightAxisOptions };
+  stackMode?: StackMode;
+  xBandInset?: boolean;
   xPaddingRatio?: number;
   xReverse?: boolean;
   onChange?: (

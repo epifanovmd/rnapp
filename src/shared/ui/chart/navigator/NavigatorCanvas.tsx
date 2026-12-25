@@ -19,6 +19,7 @@ import {
   projectLine,
   scaleToDomain,
   scaleToRange,
+  StackMode,
   useCanvasStyle,
   useSyncedSharedValue,
   visibleSlice,
@@ -35,6 +36,7 @@ import { NavigatorLine } from "./NavigatorLine";
 interface NavigatorCanvasProps {
   series: IChartSeries[];
   viewport: ChartViewport;
+  stackMode?: StackMode;
   width: number;
   height: number;
   paddingLeft: number;
@@ -55,6 +57,7 @@ const DEFAULT_PAN_FAIL_OFFSET_Y: [number, number] = [-10, 10];
 export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
   series,
   viewport,
+  stackMode,
   width,
   height,
   paddingLeft,
@@ -69,7 +72,10 @@ export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
   const top = VERTICAL_INSET;
   const bottom = height - VERTICAL_INSET;
 
-  const packed = useMemo(() => packSeries(series), [series]);
+  const packed = useMemo(
+    () => packSeries(series, stackMode),
+    [series, stackMode],
+  );
   const { xMin, xMax } = packed.extent;
   const xBounds = useMemo(() => resolveDomain(xMin, xMax), [xMin, xMax]);
 

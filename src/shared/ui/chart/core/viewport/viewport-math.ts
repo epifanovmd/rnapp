@@ -269,11 +269,10 @@ export const matchSpanPreset = <K extends string>(
   return null;
 };
 
-/**
- * Минимальная ширина окна по данным: пять средних интервалов между точками
- * самой частой серии; 0 — данных меньше двух точек.
- */
-export const autoMinSpan = (series: { data: { x: number }[] }[]): number => {
+/** Средний интервал между точками самой частой серии; 0 — точек меньше двух. */
+export const averageInterval = (
+  series: { data: { x: number }[] }[],
+): number => {
   let interval = Infinity;
 
   for (const item of series) {
@@ -286,5 +285,9 @@ export const autoMinSpan = (series: { data: { x: number }[] }[]): number => {
     if (average > 0 && average < interval) interval = average;
   }
 
-  return Number.isFinite(interval) ? interval * 5 : 0;
+  return Number.isFinite(interval) ? interval : 0;
 };
+
+/** Минимальная ширина окна по данным — пять средних интервалов. */
+export const autoMinSpan = (series: { data: { x: number }[] }[]): number =>
+  averageInterval(series) * 5;

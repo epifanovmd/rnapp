@@ -62,6 +62,8 @@ export const Chart: FC<ChartProps> = ({
   rightAxis,
   viewport: viewportProp,
   zoom: zoomProp = false,
+  stackMode,
+  xBandInset,
   xPaddingRatio,
   yPaddingRatio,
   xReverse,
@@ -221,6 +223,8 @@ export const Chart: FC<ChartProps> = ({
           xDomain={xDomain}
           yAxes={yAxes}
           viewport={viewport}
+          stackMode={stackMode}
+          xBandInset={xBandInset}
           xPaddingRatio={xPaddingRatio}
           xReverse={xReverse}
           interaction={baseInteractionState}

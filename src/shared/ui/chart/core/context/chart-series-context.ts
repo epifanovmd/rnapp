@@ -8,6 +8,10 @@ import type { IChartSeries } from "../types";
 /** Серии данных и их видимые срезы. */
 export interface ChartSeriesContextValue {
   series: IChartSeries[];
+  /** Точки серий колонками — в React; в worklet-ах — `seriesShared`. */
+  columns: SeriesColumns[];
+  /** Средний интервал между точками по X. */
+  interval: number;
   /** Точки серий колонками — для worklet-ов. */
   seriesShared: SharedValue<SeriesColumns[]>;
   slices: DerivedValue<VisibleSlices>;

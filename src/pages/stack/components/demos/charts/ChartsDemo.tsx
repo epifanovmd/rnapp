@@ -1,14 +1,18 @@
 import { Container, Content, ScrollView, Text } from "@shared/ui";
 import React, { FC } from "react";
 
+import { BarsDemo } from "./BarsDemo";
 import { BigDataDemo } from "./BigDataDemo";
 import { ChartCard } from "./ChartCard";
 import { DualAxisDemo } from "./DualAxisDemo";
 import { GapsDemo } from "./GapsDemo";
 import { LegendDemo } from "./LegendDemo";
 import { LivePriceDemo } from "./LivePriceDemo";
+import { ProfitBarsDemo } from "./ProfitBarsDemo";
+import { RangeAreaDemo } from "./RangeAreaDemo";
 import { ReferenceDemo } from "./ReferenceDemo";
 import { RevenueDemo } from "./RevenueDemo";
+import { StackedAreaDemo } from "./StackedAreaDemo";
 import { SyncedChartsDemo } from "./SyncedChartsDemo";
 
 /** Витрина графиков кита. */
@@ -59,6 +63,38 @@ export const ChartsDemo: FC = () => {
             }
           >
             <ReferenceDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Столбцы"}
+            description={
+              "Серии рядом, стопкой или долями. Отдалите: соседние столбцы сливаются, а не превращаются в кашу."
+            }
+          >
+            <BarsDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Столбцы со знаком"}
+            description={"Свой цвет для убытков, подписи значений, градиент."}
+          >
+            <ProfitBarsDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Области стопкой"}
+            description={"Вклад каналов в сумму; «Доли» — проценты от неё."}
+          >
+            <StackedAreaDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Диапазон"}
+            description={
+              "Область между low и y: минимум и максимум за сутки, средняя — линией."
+            }
+          >
+            <RangeAreaDemo />
           </ChartCard>
 
           <ChartCard

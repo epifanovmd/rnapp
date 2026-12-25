@@ -4,7 +4,7 @@ import type { PointColumns } from "../data/point-columns";
 import type { VisibleSlice } from "../lod/lod";
 import type { LinearScale } from "../scale/linear-scale";
 import { ChunkFrame, chunkMatrix, normalizeChunk } from "./path-chunk";
-import { dropGaps, extendToValues, splitRuns } from "./split-runs";
+import { dropGaps, extendToValues, PointRun, splitRuns } from "./split-runs";
 import { CurveType, traceCurve } from "./trace-curve";
 
 /** Непрерывный отрезок линии: путь и `u` его концов. */
@@ -12,6 +12,8 @@ export interface RunPath {
   path: SkPath;
   startU: number;
   endU: number;
+  /** Нижняя граница и область между границами — у стопки и диапазона. */
+  range: { low: SkPath; band: SkPath } | null;
 }
 
 /** Путь участка в долях рамки — перестраивается только со сменой участка. */
@@ -34,9 +36,16 @@ export const emptyPath = (): SkPath => {
   return Skia.PathBuilder.Make().detach();
 };
 
+/** Два пути одним. */
+export const joinPaths = (first: SkPath, second: SkPath): SkPath => {
+  "worklet";
+
+  return Skia.PathBuilder.MakeFromPath(first).addPath(second).detach();
+};
+
 const buildBridges = (
   { xs, ys }: PointColumns,
-  runs: { from: number; to: number }[],
+  runs: PointRun[],
 ): SkPath | null => {
   "worklet";
 
@@ -55,6 +64,59 @@ const buildBridges = (
   return builder.detach();
 };
 
+/** Область между границами: верх слева направо, низ — обратно. */
+const buildRangePaths = (
+  top: PointColumns,
+  bases: Float64Array,
+  curve: CurveType,
+): { low: SkPath; band: SkPath } => {
+  "worklet";
+
+  const low = Skia.PathBuilder.Make();
+  const band = Skia.PathBuilder.Make();
+
+  traceCurve(low, { xs: top.xs, ys: bases }, curve);
+  traceCurve(band, top, curve);
+  traceCurve(
+    {
+      moveTo: (x, y) => band.lineTo(x, y),
+      lineTo: (x, y) => band.lineTo(x, y),
+      cubicTo: (c1x, c1y, c2x, c2y, x, y) =>
+        band.cubicTo(c1x, c1y, c2x, c2y, x, y),
+    },
+    { xs: top.xs.slice().reverse(), ys: bases.slice().reverse() },
+    curve,
+  );
+  band.close();
+
+  return { low: low.detach(), band: band.detach() };
+};
+
+const buildRunPath = (
+  { xs, ys, bases }: PointColumns,
+  { from, to }: PointRun,
+  curve: CurveType,
+): RunPath => {
+  "worklet";
+
+  const top: PointColumns = {
+    xs: xs.subarray(from, to + 1),
+    ys: ys.subarray(from, to + 1),
+  };
+  const builder = Skia.PathBuilder.Make();
+
+  traceCurve(builder, top, curve);
+
+  return {
+    path: builder.detach(),
+    startU: xs[from],
+    endU: xs[to],
+    range: bases
+      ? buildRangePaths(top, bases.subarray(from, to + 1), curve)
+      : null,
+  };
+};
+
 /** Строит путь участка в долях его рамки; разрывы делят его на отрезки. */
 export const buildChunkPath = (
   columns: PointColumns,
@@ -70,24 +132,7 @@ export const buildChunkPath = (
 
   return {
     frame: normalized.frame,
-    runs: runs.map(run => {
-      const builder = Skia.PathBuilder.Make();
-
-      traceCurve(
-        builder,
-        {
-          xs: points.xs.subarray(run.from, run.to + 1),
-          ys: points.ys.subarray(run.from, run.to + 1),
-        },
-        curve,
-      );
-
-      return {
-        path: builder.detach(),
-        startU: points.xs[run.from],
-        endU: points.xs[run.to],
-      };
-    }),
+    runs: runs.map(run => buildRunPath(points, run, curve)),
     bridges: buildBridges(points, runs),
   };
 };
@@ -115,6 +160,23 @@ export const projectLine = (
   return builder.transform(matrix).detach();
 };
 
+/** Нижние границы стопки или диапазона в пикселях. */
+export const projectLowLine = (
+  chunk: ChunkPath,
+  xScale: LinearScale,
+  yScale: LinearScale,
+): SkPath => {
+  "worklet";
+
+  const builder = Skia.PathBuilder.Make();
+
+  for (const { range } of chunk.runs) {
+    if (range) builder.addPath(range.low);
+  }
+
+  return builder.transform(chunkMatrix(chunk.frame, xScale, yScale)).detach();
+};
+
 /** Отрезки через разрывы в пикселях. */
 export const projectBridges = (
   chunk: ChunkPath,
@@ -130,7 +192,10 @@ export const projectBridges = (
     : emptyPath();
 };
 
-/** Область под линией участка: каждый отрезок замкнут на `baselineY` (px). */
+/**
+ * Область участка: у стопки и диапазона — между границами, иначе каждый
+ * отрезок линии замкнут на `baselineY` (px).
+ */
 export const projectArea = (
   chunk: ChunkPath,
   xScale: LinearScale,
@@ -140,13 +205,20 @@ export const projectArea = (
   "worklet";
 
   const matrix = chunkMatrix(chunk.frame, xScale, yScale);
-  const closeRun = (run: RunPath) =>
-    Skia.PathBuilder.MakeFromPath(run.path)
+  const closeRun = (run: RunPath) => {
+    if (run.range) {
+      return Skia.PathBuilder.MakeFromPath(run.range.band)
+        .transform(matrix)
+        .detach();
+    }
+
+    return Skia.PathBuilder.MakeFromPath(run.path)
       .transform(matrix)
       .lineTo(matrix[2] + matrix[0] * run.endU, baselineY)
       .lineTo(matrix[2] + matrix[0] * run.startU, baselineY)
       .close()
       .detach();
+  };
 
   if (chunk.runs.length === 1) {
     return closeRun(chunk.runs[0]);

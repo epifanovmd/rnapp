@@ -62,7 +62,7 @@ export const decodePathChunk = (key: string): VisibleSlice | null => {
  * матрица, без обхода точек.
  */
 export const normalizeChunk = (
-  { xs, ys }: PointColumns,
+  { xs, ys, bases }: PointColumns,
   from: number,
   to: number,
 ): { points: PointColumns; frame: ChunkFrame } => {
@@ -71,6 +71,7 @@ export const normalizeChunk = (
   const count = to - from + 1;
   const us = new Float64Array(count);
   const vs = new Float64Array(count);
+  const lows = bases && new Float64Array(count);
   let min = Infinity;
   let max = -Infinity;
 
@@ -79,6 +80,10 @@ export const normalizeChunk = (
 
     if (y < min) min = y;
     if (y > max) max = y;
+    if (bases) {
+      if (bases[index] < min) min = bases[index];
+      if (bases[index] > max) max = bases[index];
+    }
   }
 
   const x0 = xs[from];
@@ -90,10 +95,11 @@ export const normalizeChunk = (
   for (let index = 0; index < count; index++) {
     us[index] = (xs[from + index] - x0) / width;
     vs[index] = (ys[from + index] - y0) / height;
+    if (bases && lows) lows[index] = (bases[from + index] - y0) / height;
   }
 
   return {
-    points: { xs: us, ys: vs },
+    points: { xs: us, ys: vs, bases: lows },
     frame: { x0, y0, width, height },
   };
 };
