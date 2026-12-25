@@ -1,9 +1,10 @@
 import { useTheme } from "@shared/lib/theme";
-import { Chip, Col, Row } from "@shared/ui";
+import { Chip, Col, Row, Text } from "@shared/ui";
 import {
   AxisLayerX,
   AxisLayerY,
   BarLayer,
+  BarPressEvent,
   Chart,
   ChartLegend,
   ChartNavigator,
@@ -13,7 +14,7 @@ import {
   useChartSeriesToggle,
   useChartViewport,
 } from "@shared/ui/chart";
-import React, { FC, memo, useMemo, useState } from "react";
+import React, { FC, memo, useCallback, useMemo, useState } from "react";
 
 import { ORDER_SERIES } from "./chart-mock-data";
 
@@ -39,6 +40,12 @@ export const BarsDemo: FC = memo(() => {
         ? visibleSeries
         : visibleSeries.map(item => ({ ...item, stack: "orders" })),
     [mode, visibleSeries],
+  );
+  const [pressed, setPressed] = useState("Нажмите на столбец");
+  const handleBarPress = useCallback(
+    ({ series: item, points }: BarPressEvent) =>
+      setPressed(`${item.label}: ${points.map(point => point.y).join(", ")}`),
+    [],
   );
   const stackMode = mode === "percent" ? "percent" : "normal";
 
@@ -66,7 +73,7 @@ export const BarsDemo: FC = memo(() => {
         padding={PADDING}
       >
         <GridLayer color={colors.slate200} showXLines={false} />
-        <BarLayer />
+        <BarLayer onBarPress={handleBarPress} />
         <AxisLayerY
           tickCount={5}
           color={colors.slate400}
@@ -95,6 +102,9 @@ export const BarsDemo: FC = memo(() => {
         paddingLeft={PADDING.left}
         windowColor={colors.blue500}
       />
+      <Text textStyle={"Caption_M3"} color={"textSecondary"}>
+        {pressed}
+      </Text>
     </Col>
   );
 });

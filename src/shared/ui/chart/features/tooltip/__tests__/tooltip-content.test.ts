@@ -27,6 +27,8 @@ const options = {
 describe("buildTooltipContent", () => {
   it("строка на серию с точкой, ширина — по самой длинной", () => {
     expect(buildTooltipContent(series, 0, -1, options)).toEqual({
+      title: "",
+      titleWidth: 0,
       rows: [
         { text: "a1", color: "red" },
         { text: "b100", color: "blue" },
@@ -55,8 +57,21 @@ describe("buildTooltipContent", () => {
     ]);
   });
 
+  it("свой порядок строк и заголовок по нему", () => {
+    const content = buildTooltipContent(series, 0, -1, {
+      ...options,
+      sortPoints: (a, b) => b.datum.y - a.datum.y,
+      formatTitle: ([first]) => `макс ${first.datum.y}`,
+    });
+
+    expect(content.rows.map(row => row.text)).toEqual(["b100", "a1"]);
+    expect(content).toMatchObject({ title: "макс 100", titleWidth: 80 });
+  });
+
   it("нет касания — пусто", () => {
     expect(buildTooltipContent(series, -1, -1, options)).toEqual({
+      title: "",
+      titleWidth: 0,
       rows: [],
       textWidth: 0,
     });

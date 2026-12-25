@@ -15,6 +15,13 @@ export interface BarValuesOptions {
   fontFamily?: string;
 }
 
+/** Нажатие по столбцу. */
+export interface BarPressEvent {
+  series: IChartSeries;
+  /** Точка столбца; при отдалении — все точки, слитые в него. */
+  points: ChartPoint[];
+}
+
 export interface BarLayerProps {
   /** Скрывает весь слой без размонтирования. */
   visible?: boolean;
@@ -46,6 +53,8 @@ export interface BarLayerProps {
   inactiveOpacity?: number;
   /** Чем заменяются слитые столбцы. В стопке — всегда среднее. По умолчанию `"max"`. */
   aggregate?: BarAggregate;
+  /** Нажатие по столбцу. Вне стопки — по всей высоте над ним и под ним. */
+  onBarPress?: (event: BarPressEvent) => void;
   /** Подписи значений — где помещаются. Объект — мемоизированный. */
   showValues?: boolean | BarValuesOptions;
 }

@@ -1,4 +1,4 @@
-import { Group, RoundedRect } from "@shopify/react-native-skia";
+import { Group, RoundedRect, Text } from "@shopify/react-native-skia";
 import React, { useCallback, useMemo } from "react";
 import {
   useAnimatedReaction,
@@ -12,21 +12,20 @@ import {
   LABEL_PADDING_X,
   LABEL_PADDING_Y,
   matchChartFont,
-  scaleToRange,
-  useChartActiveIndices,
   useChartGeometry,
   useChartGesture,
   useChartSeries,
   useIndicesEffect,
-  useSeriesYScale,
 } from "../../core";
 import {
   buildTooltipContent,
   EMPTY_TOOLTIP,
   TooltipContent,
 } from "./tooltip-content";
+import { tooltipOrigin } from "./tooltip-position";
 import { TooltipRow } from "./TooltipRow";
 import type { ActiveTooltipPoint, TooltipLayerProps } from "./types";
+import { useTooltipAnchor } from "./useTooltipAnchor";
 
 const DOT_RADIUS = 4;
 
@@ -46,179 +45,92 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   textColor = "#FFFFFF",
   fontSize = 12,
   fontFamily = "System",
+  borderRadius = 8,
+  borderColor,
+  borderWidth = 1,
+  paddingX = LABEL_PADDING_X,
+  paddingY = LABEL_PADDING_Y,
+  showDots = true,
+  formatTitle,
+  titleColor = textColor,
+  sortPoints,
   formatRow = defaultFormatRow,
   anchorToPoint = false,
   side = "top",
   showSecondTouch = true,
   onVisibilityChange,
 }) => {
-  const { series, seriesShared } = useChartSeries();
-  const { dimensions, xScale } = useChartGeometry();
-  // Привязка — к точке первой серии, см. `anchorToPoint`.
-  const yScale = useSeriesYScale(series[0]?.id);
-  const { touchX, touchY, isActive, touchX2, touchY2, isSecondActive } =
-    useChartGesture();
-  const { activeIndices, activeIndices2 } = useChartActiveIndices();
+  const { series } = useChartSeries();
+  const { dimensions } = useChartGeometry();
+  const { isActive } = useChartGesture();
+  const { anchor, indices } = useTooltipAnchor({
+    anchorToPoint,
+    showSecondTouch,
+  });
 
   const font = useMemo(
     () => matchChartFont(fontFamily, fontSize),
     [fontFamily, fontSize],
   );
 
+  const titleFont = useMemo(
+    () => matchChartFont(fontFamily, fontSize, "bold"),
+    [fontFamily, fontSize],
+  );
+
   const content = useSharedValue<TooltipContent>(EMPTY_TOOLTIP);
   const rowHeight = fontSize + 6;
 
-  const pair = useDerivedValue(
-    () => [
-      activeIndices.value[0] ?? -1,
-      showSecondTouch ? (activeIndices2.value[0] ?? -1) : -1,
-    ],
-    [activeIndices, activeIndices2, showSecondTouch],
-  );
-
   const updateContent = useCallback(
-    (indices: number[]) => {
+    ([first = -1, second = -1]: number[]) => {
       if (!font) return;
 
-      content.value = buildTooltipContent(
-        series,
-        indices[0] ?? -1,
-        indices[1] ?? -1,
-        { font, formatRow },
-      );
+      content.value = buildTooltipContent(series, first, second, {
+        font,
+        formatRow,
+        titleFont,
+        formatTitle,
+        sortPoints,
+      });
     },
-    [content, series, font, formatRow],
+    [content, series, font, formatRow, titleFont, formatTitle, sortPoints],
   );
 
-  useIndicesEffect(pair, updateContent, visible);
+  useIndicesEffect(indices, updateContent, visible);
+
+  const titleRows = formatTitle ? 1 : 0;
+  const rowInset = showDots ? DOT_RADIUS * 2 + paddingX * 3 : paddingX * 2;
 
   const boxWidth = useDerivedValue(
-    () => content.value.textWidth + DOT_RADIUS * 2 + LABEL_PADDING_X * 3,
-    [content],
+    () =>
+      Math.max(
+        content.value.textWidth + rowInset,
+        content.value.titleWidth + paddingX * 2,
+      ),
+    [content, rowInset, paddingX],
   );
   const boxHeight = useDerivedValue(
     () =>
-      Math.max(content.value.rows.length, 1) * rowHeight + LABEL_PADDING_Y * 2,
-    [content, rowHeight],
+      (Math.max(content.value.rows.length, 1) + titleRows) * rowHeight +
+      paddingY * 2,
+    [content, titleRows, rowHeight, paddingY],
   );
-
-  const anchorPoint = useDerivedValue(() => {
-    const resolve = (index: number, x: number, y: number) => {
-      const columns = seriesShared.value[0]?.levels[0];
-
-      return anchorToPoint &&
-        columns &&
-        index >= 0 &&
-        !Number.isNaN(columns.ys[index] ?? NaN)
-        ? {
-            x: scaleToRange(xScale.value, columns.xs[index]),
-            y: scaleToRange(yScale.value, columns.ys[index]),
-          }
-        : { x, y };
-    };
-
-    const first = resolve(
-      activeIndices.value[0] ?? -1,
-      touchX.value,
-      touchY.value,
-    );
-
-    if (!showSecondTouch || !isSecondActive.value) {
-      return first;
-    }
-
-    const second = resolve(
-      activeIndices2.value[0] ?? -1,
-      touchX2.value,
-      touchY2.value,
-    );
-
-    return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
-  }, [
-    anchorToPoint,
-    showSecondTouch,
-    activeIndices,
-    activeIndices2,
-    seriesShared,
-    xScale,
-    yScale,
-    touchX,
-    touchY,
-    touchX2,
-    touchY2,
-    isSecondActive,
-  ]);
-
-  const boxX = useDerivedValue(() => {
-    const minLeft = dimensions.padding.left;
-    const maxLeft = Math.max(
-      minLeft,
-      dimensions.width - dimensions.padding.right - boxWidth.value,
-    );
-
-    if (placement === "top-left") {
-      return minLeft;
-    }
-
-    if (placement === "top-right") {
-      return maxLeft;
-    }
-
-    if (placement === "above-left") {
-      const leftOfFinger = anchorPoint.value.x - boxWidth.value - offset;
-      const x =
-        leftOfFinger >= minLeft ? leftOfFinger : anchorPoint.value.x + offset;
-
-      return Math.min(Math.max(x, minLeft), maxLeft);
-    }
-
-    let rawLeft = anchorPoint.value.x - boxWidth.value / 2;
-
-    if (side === "left") {
-      rawLeft = anchorPoint.value.x - boxWidth.value - offset;
-    } else if (side === "right") {
-      rawLeft = anchorPoint.value.x + offset;
-    }
-
-    return Math.min(Math.max(rawLeft, minLeft), maxLeft);
-  }, [anchorPoint, boxWidth, placement, side, offset, dimensions]);
-
-  const boxY = useDerivedValue(() => {
-    const minTop = dimensions.padding.top;
-    const maxTop = Math.max(
-      minTop,
-      dimensions.height - dimensions.padding.bottom - boxHeight.value,
-    );
-
-    if (placement === "top-left" || placement === "top-right") {
-      return minTop;
-    }
-
-    if (placement === "above-left") {
-      const aboveFinger = anchorPoint.value.y - boxHeight.value - offset;
-
-      return Math.min(Math.max(aboveFinger, minTop), maxTop);
-    }
-
-    let rawTop = anchorPoint.value.y - boxHeight.value / 2;
-
-    if (side === "top") {
-      rawTop = anchorPoint.value.y - boxHeight.value - offset;
-    } else if (side === "bottom") {
-      rawTop = anchorPoint.value.y + offset;
-    }
-
-    return Math.min(Math.max(rawTop, minTop), maxTop);
-  }, [anchorPoint, boxHeight, placement, side, offset, dimensions]);
+  const title = useDerivedValue(() => content.value.title, [content]);
 
   const opacity = useDerivedValue(
     () => (isActive.value && content.value.rows.length > 0 ? 1 : 0),
     [isActive, content],
   );
-  const transform = useDerivedValue(
-    () => [{ translateX: boxX.value }, { translateY: boxY.value }],
-    [boxX, boxY],
-  );
+  const transform = useDerivedValue(() => {
+    const { x, y } = tooltipOrigin(
+      anchor.value,
+      { width: boxWidth.value, height: boxHeight.value },
+      dimensions,
+      { placement, side, offset },
+    );
+
+    return [{ translateX: x }, { translateY: y }];
+  }, [anchor, boxWidth, boxHeight, dimensions, placement, side, offset]);
   const slotCount = series.length * (showSecondTouch ? 2 : 1);
 
   useAnimatedReaction(
@@ -242,9 +154,30 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
         y={0}
         width={boxWidth}
         height={boxHeight}
-        r={8}
+        r={borderRadius}
         color={backgroundColor}
       />
+      {borderColor && (
+        <RoundedRect
+          x={0}
+          y={0}
+          width={boxWidth}
+          height={boxHeight}
+          r={borderRadius}
+          color={borderColor}
+          style={"stroke"}
+          strokeWidth={borderWidth}
+        />
+      )}
+      {formatTitle && (
+        <Text
+          x={paddingX}
+          y={paddingY + rowHeight / 2 + fontSize * 0.3}
+          text={title}
+          font={titleFont}
+          color={titleColor}
+        />
+      )}
       {Array.from({ length: slotCount }, (_, index) => (
         <TooltipRow
           key={index}
@@ -253,10 +186,12 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
           font={font}
           fontSize={fontSize}
           textColor={textColor}
-          paddingX={LABEL_PADDING_X}
-          paddingY={LABEL_PADDING_Y}
+          paddingX={paddingX}
+          paddingY={paddingY}
           rowHeight={rowHeight}
           dotRadius={DOT_RADIUS}
+          showDots={showDots}
+          rowOffset={titleRows}
         />
       ))}
     </Group>

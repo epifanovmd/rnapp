@@ -18,12 +18,14 @@ export const TooltipRow: FC<TooltipRowProps> = ({
   paddingY,
   rowHeight,
   dotRadius,
+  showDots,
+  rowOffset,
 }) => {
-  const layout = tooltipRowLayout(0, 0, index, {
+  const layout = tooltipRowLayout(0, 0, index + rowOffset, {
     paddingX,
     paddingY,
     rowHeight,
-    dotRadius,
+    dotRadius: showDots ? dotRadius : 0,
     fontSize,
   });
 
@@ -38,14 +40,16 @@ export const TooltipRow: FC<TooltipRowProps> = ({
 
   return (
     <>
-      <Circle
-        cx={layout.dotX}
-        cy={layout.dotY}
-        r={dotRadius}
-        color={dotColor}
-      />
+      {showDots && (
+        <Circle
+          cx={layout.dotX}
+          cy={layout.dotY}
+          r={dotRadius}
+          color={dotColor}
+        />
+      )}
       <Text
-        x={layout.textX}
+        x={showDots ? layout.textX : paddingX}
         y={layout.textY}
         text={text}
         font={font}

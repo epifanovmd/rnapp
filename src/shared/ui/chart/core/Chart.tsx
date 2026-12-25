@@ -1,5 +1,5 @@
 import React, { FC, useCallback, useMemo, useState } from "react";
-import { LayoutChangeEvent } from "react-native";
+import { LayoutChangeEvent, StyleSheet, View } from "react-native";
 import {
   useCompetingGestures,
   useExclusiveGestures,
@@ -11,6 +11,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { ChartAccessibility } from "./accessibility";
 import { ChartCanvas } from "./ChartCanvas";
 import { ChartProvider } from "./ChartProvider";
+import { PointPressHandler, useViewportEvents } from "./events";
 import { useChartInteraction } from "./interaction/useChartInteraction";
 import { useChartTap } from "./interaction/useChartTap";
 import { useViewportGestures } from "./interaction/useViewportGestures";
@@ -89,7 +90,16 @@ export const Chart: FC<ChartProps> = ({
   twoFingerEnabled = false,
   onActiveChange,
   onChange,
+  onPointPress,
+  onPanStart,
+  onPanEnd,
+  onZoomStart,
+  onZoomEnd,
+  onReachStart,
+  onReachEnd,
+  reachThreshold,
   children,
+  overlay,
 }) => {
   const [measuredWidth, setMeasuredWidth] = useState(widthProp ?? 0);
 
@@ -189,6 +199,20 @@ export const Chart: FC<ChartProps> = ({
     [zoomEnabled, inspecting, panActive, pinchActive, interacting, settle],
   );
 
+  useViewportEvents(
+    viewport,
+    { pan: panActive, pinch: pinchActive },
+    {
+      onPanStart,
+      onPanEnd,
+      onZoomStart,
+      onZoomEnd,
+      onReachStart,
+      onReachEnd,
+      reachThreshold,
+    },
+  );
+
   const baseInteractionState = useMemo(
     () => ({
       touchX: interaction.touchX,
@@ -276,6 +300,12 @@ export const Chart: FC<ChartProps> = ({
             onChange={onChange}
           >
             <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
+            {onPointPress && <PointPressHandler onPointPress={onPointPress} />}
+            {overlay && (
+              <View style={StyleSheet.absoluteFill} pointerEvents={"box-none"}>
+                {overlay}
+              </View>
+            )}
           </ChartProvider>
         </ChartAccessibility>
       )}

@@ -37,6 +37,7 @@ export const BarLayer = memo(
     inactiveOpacity = 0.4,
     aggregate = "max",
     showValues = false,
+    onBarPress,
   }: BarLayerProps) => {
     const { series } = useChartSeries();
     const { plot } = useChartGeometry();
@@ -83,6 +84,7 @@ export const BarLayer = memo(
             negativeColor={negativeColor}
             getColor={getColor}
             values={values}
+            onPress={onBarPress}
           />
         ))}
       </Group>

@@ -37,6 +37,23 @@ export interface TooltipLayerProps {
   fontSize?: number;
   /** Передаётся в matchFont. */
   fontFamily?: string;
+  /** Скругление, px. По умолчанию 8. */
+  borderRadius?: number;
+  /** Рамка; без цвета не рисуется. */
+  borderColor?: string;
+  /** px. По умолчанию 1. */
+  borderWidth?: number;
+  /** Внутренние отступы, px. */
+  paddingX?: number;
+  paddingY?: number;
+  /** Точка цвета серии у строки. По умолчанию `true`. */
+  showDots?: boolean;
+  /** Заголовок над строками, полужирный: дата, подпись точки. */
+  formatTitle?: (points: ActiveTooltipPoint[]) => string;
+  /** По умолчанию — `textColor`. */
+  titleColor?: string;
+  /** Порядок строк, как у `Array.sort`; по умолчанию — порядок серий. */
+  sortPoints?: (a: ActiveTooltipPoint, b: ActiveTooltipPoint) => number;
   /** Форматирует строку одной серии (по умолчанию — `"label: value"`). */
   formatRow?: (point: ActiveTooltipPoint) => string;
   /** Привязывать тултип к пиксельной позиции активной точки первой серии, а не к сырой позиции пальца (`"above-left"` и `"follow"`). */
@@ -59,4 +76,7 @@ export interface TooltipRowProps {
   paddingY: number;
   rowHeight: number;
   dotRadius: number;
+  showDots: boolean;
+  /** Сколько строк занято выше (заголовок). */
+  rowOffset: number;
 }

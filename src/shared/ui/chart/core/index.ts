@@ -3,6 +3,7 @@ export * from "./Chart";
 export * from "./ChartProvider";
 export * from "./context";
 export * from "./data";
+export type { ChartViewportEvents } from "./events";
 export * from "./hooks";
 export * from "./interaction";
 export * from "./lod";

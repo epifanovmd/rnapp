@@ -2,6 +2,7 @@ import type { FC, ReactElement, ReactNode } from "react";
 
 import type { ChartGestureContextValue } from "./context";
 import type { StackMode } from "./data/stack-series";
+import type { ChartViewportEvents } from "./events";
 import type { ChartYDomainResolver } from "./scale/y-domain";
 import type { ChartViewport } from "./viewport/useChartViewport";
 
@@ -139,7 +140,7 @@ export interface ActivePoint {
   datum: ChartPoint;
 }
 
-export interface ChartProps {
+export interface ChartProps extends ChartViewportEvents {
   /** Серии данных для отрисовки; также определяют авто-домены x/y, если `xDomain`/`yDomain` не заданы. */
   series: IChartSeries[];
   /** Фиксированная ширина (px); без неё ширина измеряется через `onLayout` (растягивается на родителя). */
@@ -228,6 +229,11 @@ export interface ChartProps {
    * `onChange(primary, secondary)`. По умолчанию `false` — учитывается только первый палец.
    */
   twoFingerEnabled?: boolean;
+  /**
+   * Нажатие по области графика: ближайшие по X точки серий. С двойным тапом
+   * (`zoom`) приходит после его ожидания.
+   */
+  onPointPress?: (points: ActivePoint[]) => void;
   /** Срабатывает при начале/окончании (первого) касания. */
   onActiveChange?: (active: boolean) => void;
   /** Вызывается при смене активных точек; первый аргумент — первое касание, второй — второе. */
@@ -237,6 +243,11 @@ export interface ChartProps {
   ) => void;
   /** Слои графика (Grid, Line, Area, Axis и т.д.). */
   children?: ReactNode;
+  /**
+   * Компоненты React Native поверх холста — например `TooltipOverlay`. Внутри
+   * доступны контексты графика (`useChartGeometry` и другие).
+   */
+  overlay?: ReactNode;
 }
 
 /** Пропсы `<ChartProvider>`. */

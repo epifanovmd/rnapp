@@ -346,3 +346,18 @@ export const createCandleSeries = (
     },
   ];
 };
+
+const HISTORY_PAGE = 30;
+
+/** Месяц шагов по дням: страница 0 — последняя, дальше — старше. */
+export const createHistoryPage = (page: number): ChartDatum[] =>
+  range(HISTORY_PAGE).map(day => {
+    const index = day - page * HISTORY_PAGE;
+
+    return {
+      x: START_DATE + index * DAY_MS,
+      y: Math.round(
+        7000 + Math.sin(index / 4) * 2200 + Math.sin(index * 1.7) * 900,
+      ),
+    };
+  });

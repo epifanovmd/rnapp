@@ -8,6 +8,7 @@ import { ChartCard } from "./ChartCard";
 import { CustomMarkersDemo } from "./CustomMarkersDemo";
 import { DualAxisDemo } from "./DualAxisDemo";
 import { GapsDemo } from "./GapsDemo";
+import { HistoryDemo } from "./HistoryDemo";
 import { LegendDemo } from "./LegendDemo";
 import { LivePriceDemo } from "./LivePriceDemo";
 import { MarkersDemo } from "./MarkersDemo";
@@ -18,6 +19,7 @@ import { RevenueDemo } from "./RevenueDemo";
 import { StackedAreaDemo } from "./StackedAreaDemo";
 import { StatesDemo } from "./StatesDemo";
 import { SyncedChartsDemo } from "./SyncedChartsDemo";
+import { TooltipsDemo } from "./TooltipsDemo";
 
 /** Витрина графиков кита. */
 export const ChartsDemo: FC = () => {
@@ -133,6 +135,24 @@ export const ChartsDemo: FC = () => {
             }
           >
             <StatesDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Тултипы"}
+            description={
+              "Заголовок, рамка, сортировка строк. «Из кита» — обычные компоненты поверх холста."
+            }
+          >
+            <TooltipsDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"События и история"}
+            description={
+              "У левого края догружается прошлый месяц — место на графике не прыгает. Нажатие, прокрутка и зум — в подписи."
+            }
+          >
+            <HistoryDemo />
           </ChartCard>
 
           <ChartCard

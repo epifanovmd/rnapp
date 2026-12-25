@@ -24,8 +24,10 @@ export const resolveChartFontFamily = (
 export const matchChartFont = (
   fontFamily: string | undefined,
   fontSize: number,
+  fontWeight: "normal" | "bold" = "normal",
 ) =>
   matchFont({
     fontFamily: resolveChartFontFamily(fontFamily, Platform.OS),
     fontSize,
+    fontWeight,
   });
