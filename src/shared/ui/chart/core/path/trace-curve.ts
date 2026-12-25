@@ -1,6 +1,10 @@
 import type { PointColumns } from "../data/point-columns";
 
-export type CurveType = "linear" | "smooth";
+/**
+ * Форма линии: отрезки, сглаженная или ступени — значение держится до
+ * следующей точки.
+ */
+export type CurveType = "linear" | "smooth" | "step";
 
 /** Приёмник команд пути — `SkPathBuilder` или его замена в тесте. */
 export interface CurveSink {
@@ -118,6 +122,15 @@ export const traceCurve = (
   }
 
   for (let index = 1; index < xs.length; index++) {
+    if (curve === "step") {
+      // Справа налево (низ стопки) ступени те же: сначала подъём, потом полка.
+      const isForward = xs[index] >= xs[index - 1];
+
+      sink.lineTo(
+        xs[isForward ? index : index - 1],
+        ys[isForward ? index - 1 : index],
+      );
+    }
     sink.lineTo(xs[index], ys[index]);
   }
 };

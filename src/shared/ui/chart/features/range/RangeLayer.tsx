@@ -16,6 +16,8 @@ import {
   useChartGeometry,
   useChartGesture,
   useChartSeries,
+  useChartTheme,
+  withOpacity,
 } from "../../core";
 import { computeRangeStats } from "./range-stats";
 import { sameRange } from "./same-range";
@@ -24,14 +26,21 @@ import type { RangeLayerProps } from "./types";
 export const RangeLayer: ChartLayerComponent<RangeLayerProps> = ({
   visible = true,
   placement = "top-right",
-  fillColor = "rgba(59, 130, 246, 0.08)",
-  strokeColor = "#3B82F6",
+  fillColor: fillColorProp,
+  strokeColor: strokeColorProp,
   strokeWidth: sw = 1,
-  fontSize = 11,
-  fontFamily = "System",
-  textColor = "#FFFFFF",
-  labelBackground = "rgba(15, 23, 42, 0.85)",
+  fontSize: fontSizeProp,
+  fontFamily: fontFamilyProp,
+  textColor: textColorProp,
+  labelBackground: labelBackgroundProp,
 }) => {
+  const theme = useChartTheme();
+  const strokeColor = strokeColorProp ?? theme.accentColor;
+  const fontSize = fontSizeProp ?? theme.fontSize;
+  const fontFamily = fontFamilyProp ?? theme.fontFamily;
+  const textColor = textColorProp ?? theme.tooltipTextColor;
+  const labelBackground = labelBackgroundProp ?? theme.tooltipBackground;
+  const fillColor = fillColorProp ?? withOpacity(strokeColor, 0.08);
   const { series } = useChartSeries();
   const { dimensions } = useChartGeometry();
   const { touchX, isActive, touchX2, isSecondActive } = useChartGesture();

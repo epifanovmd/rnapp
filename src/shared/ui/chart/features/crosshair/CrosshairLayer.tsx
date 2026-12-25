@@ -1,4 +1,5 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
+import haptic from "react-native-haptic-feedback";
 
 import {
   DASH_PRESETS,
@@ -8,14 +9,17 @@ import {
   useChartGeometry,
   useChartGesture,
   useChartSeries,
+  useChartTheme,
+  useIndicesEffect,
 } from "../../core";
 import { CrosshairLine } from "./CrosshairLine";
+import { FreeCrosshair } from "./FreeCrosshair";
 import type { CrosshairLayerProps } from "./types";
 
 export const CrosshairLayer = React.memo(
   ({
     visible = true,
-    color = "#94A3B8",
+    color: colorProp,
     strokeWidth = 1,
     markerRadius = 5,
     showMarkers = true,
@@ -32,13 +36,21 @@ export const CrosshairLayer = React.memo(
     labelSideX,
     labelSideY,
     yLabelFormatter = defaultLabelFormatter,
-    labelFontSize = 11,
-    labelFontFamily = "System",
-    labelBackground = "rgba(15, 23, 42, 0.92)",
-    labelTextColor = "#FFFFFF",
+    labelFontSize: labelFontSizeProp,
+    labelFontFamily: labelFontFamilyProp,
+    labelBackground: labelBackgroundProp,
+    labelTextColor: labelTextColorProp,
+    snap = true,
+    haptics = false,
     showSecondTouch = true,
     secondLineColor,
   }: CrosshairLayerProps) => {
+    const theme = useChartTheme();
+    const color = colorProp ?? theme.crosshairColor;
+    const labelFontSize = labelFontSizeProp ?? theme.fontSize;
+    const labelFontFamily = labelFontFamilyProp ?? theme.fontFamily;
+    const labelBackground = labelBackgroundProp ?? theme.tooltipBackground;
+    const labelTextColor = labelTextColorProp ?? theme.tooltipTextColor;
     const { series, seriesShared } = useChartSeries();
     const { dimensions, xScale, yScales } = useChartGeometry();
     const { touchX, isActive, touchX2, isSecondActive } = useChartGesture();
@@ -107,8 +119,39 @@ export const CrosshairLayer = React.memo(
       ],
     );
 
+    const triggerHaptic = useCallback((indices: number[]) => {
+      if ((indices[0] ?? -1) >= 0) haptic.trigger("selection");
+    }, []);
+
+    useIndicesEffect(activeIndices, triggerHaptic, visible && snap && haptics);
+
     if (!visible || !font) {
       return null;
+    }
+
+    if (!snap) {
+      return (
+        <FreeCrosshair
+          showVerticalLine={showVerticalLine}
+          showHorizontalLines={showHorizontalLines}
+          showXLabel={showXLabel}
+          showYLabels={showYLabels}
+          xLabelPosition={xLabelPosition}
+          yLabelPosition={yLabelPosition}
+          xLabelFormatter={xLabelFormatter}
+          yLabelFormatter={yLabelFormatter}
+          labelSideX={labelSideX}
+          labelSideY={labelSideY}
+          strokeWidth={strokeWidth}
+          color={color}
+          horizontalLineColor={horizontalLineColor}
+          labelBackground={labelBackground}
+          labelTextColor={labelTextColor}
+          font={font}
+          fontSize={labelFontSize}
+          dashIntervals={intervals}
+        />
+      );
     }
 
     return (

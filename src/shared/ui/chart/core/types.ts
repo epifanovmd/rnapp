@@ -4,6 +4,7 @@ import type { ChartGestureContextValue } from "./context";
 import type { StackMode } from "./data/stack-series";
 import type { ChartViewportEvents } from "./events";
 import type { ChartYDomainResolver } from "./scale/y-domain";
+import type { ChartTheme } from "./theme";
 import type { ChartViewport } from "./viewport/useChartViewport";
 
 /** Ось Y: у каждой своя шкала. */
@@ -157,6 +158,15 @@ export interface ChartProps extends ChartViewportEvents {
    * `yPaddingRatio`, `yNice`).
    */
   yDomain?: [number, number] | ChartYDomainResolver;
+  /** Выделенная серия: остальные приглушаются. */
+  activeSeriesId?: string;
+  /** Непрозрачность остальных серий, 0–1. По умолчанию 0.2. */
+  dimmedOpacity?: number;
+  /**
+   * Правки оформления для всех слоёв; основа — тема приложения. Пропсы слоя
+   * важнее. Мемоизированный.
+   */
+  theme?: Partial<ChartTheme>;
   /** Как складывать серии со `stack`: значения или проценты от суммы. По умолчанию `"normal"`. */
   stackMode?: StackMode;
   /** Отступ в полшага точек по краям X — крайние столбцы не обрезаются. */
@@ -259,6 +269,8 @@ export interface ChartProviderProps {
   xDomain?: [number, number];
   /** Обе оси Y с подставленными умолчаниями. */
   yAxes: { left: ChartYAxisOptions; right: ChartRightAxisOptions };
+  activeSeriesId?: string;
+  dimmedOpacity?: number;
   stackMode?: StackMode;
   xBandInset?: boolean;
   xPaddingRatio?: number;

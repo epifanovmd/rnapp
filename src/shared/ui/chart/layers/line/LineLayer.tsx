@@ -3,20 +3,20 @@ import React, { useMemo } from "react";
 
 import { useChartGeometry, useChartSeries } from "../../core/context";
 import {
-  DEFAULT_TREND_DOWN_COLOR,
-  DEFAULT_TREND_NEUTRAL_COLOR,
-  DEFAULT_TREND_UP_COLOR,
   TrendColorMap,
   TrendCompareMode,
 } from "../../core/hooks/useTrendColor";
 import { CurveType } from "../../core/path/trace-curve";
+import { useChartTheme } from "../../core/theme";
 import type { ChartLayerComponent } from "../../core/types";
 import { clipToPlotX } from "../../core/utils/clip-to-plot";
 import { DASH_PRESETS, LineDashType } from "../../core/utils/dash-pattern";
 import { selectSeries } from "../../core/utils/select-series";
 import { LineEndDot } from "./LineEndDot";
 import { LineSeriesPath } from "./LineSeriesPath";
-import type { LineGapStyle } from "./types";
+import type { LineGapStyle, LinePointsStyle } from "./types";
+
+const DEFAULT_POINTS: LinePointsStyle = {};
 
 export interface LineLayerProps {
   /** Скрывает весь слой без размонтирования. */
@@ -53,6 +53,8 @@ export interface LineLayerProps {
   connectGaps?: boolean;
   /** Рисовать через разрывы прямые отрезки другого вида; без него — пусто. */
   gapStyle?: LineGapStyle;
+  /** Кружки на точках данных — пока им хватает места. */
+  showPoints?: boolean | LinePointsStyle;
   /** Рисовать и нижнюю границу — у диапазона (`low`) и стопки. По умолчанию `false`. */
   showLow?: boolean;
   /** Фильтр по id серии (undefined — все серии). */
@@ -78,6 +80,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   trendColors,
   connectGaps = false,
   gapStyle,
+  showPoints = false,
   showLow = false,
   seriesId,
 }) => {
@@ -86,15 +89,18 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   const resolvedSeries = selectSeries(series, seriesId);
   const intervals = dashArray ?? DASH_PRESETS[lineType];
 
+  const theme = useChartTheme();
   const palette = useMemo<TrendColorMap>(
     () => ({
-      up: DEFAULT_TREND_UP_COLOR,
-      down: DEFAULT_TREND_DOWN_COLOR,
-      flat: DEFAULT_TREND_NEUTRAL_COLOR,
+      up: theme.upColor,
+      down: theme.downColor,
+      flat: theme.flatColor,
       ...trendColors,
     }),
-    [trendColors],
+    [theme, trendColors],
   );
+
+  const points = showPoints === true ? DEFAULT_POINTS : showPoints || undefined;
 
   if (!visible) {
     return null;
@@ -111,6 +117,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
             curve={curve}
             connectGaps={connectGaps}
             gapStyle={gapStyle}
+            points={points}
             showLow={showLow}
             color={item.color}
             colorByTrend={colorByTrend}

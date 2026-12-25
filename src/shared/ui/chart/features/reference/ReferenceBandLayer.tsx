@@ -2,7 +2,7 @@ import { LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import React, { memo } from "react";
 import { useDerivedValue } from "react-native-reanimated";
 
-import { useChartGeometry } from "../../core";
+import { useChartGeometry, useChartTheme } from "../../core";
 import {
   bandLabelOrigin,
   PixelRect,
@@ -21,12 +21,14 @@ export const ReferenceBandLayer = memo(
     yAxis = "left",
     from,
     to,
-    color = "#10B981",
+    color: colorProp,
     opacity = 0.12,
     gradientColors,
     label,
     ...labelProps
   }: ReferenceBandLayerProps) => {
+    const theme = useChartTheme();
+    const color = colorProp ?? theme.upColor;
     const { xScale, yScales, plot } = useChartGeometry();
     const scale = axis === "x" ? xScale : yScales[yAxis];
 

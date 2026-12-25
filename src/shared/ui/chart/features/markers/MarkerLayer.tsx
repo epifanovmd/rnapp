@@ -6,6 +6,7 @@ import {
   useChartGeometry,
   useChartSeries,
   useChartTapEffect,
+  useChartTheme,
 } from "../../core";
 import { buildMarkerBody } from "./build-marker-body";
 import { Marker } from "./Marker";
@@ -24,10 +25,14 @@ export const MarkerLayer = React.memo(
     hitSlop = 12,
     activeId,
     activeScale = 1.5,
-    labelColor = "#64748B",
-    labelFontSize = 11,
-    labelFontFamily = "System",
+    labelColor: labelColorProp,
+    labelFontSize: labelFontSizeProp,
+    labelFontFamily: labelFontFamilyProp,
   }: MarkerLayerProps) => {
+    const theme = useChartTheme();
+    const labelColor = labelColorProp ?? theme.labelColor;
+    const labelFontSize = labelFontSizeProp ?? theme.fontSize;
+    const labelFontFamily = labelFontFamilyProp ?? theme.fontFamily;
     const { seriesShared } = useChartSeries();
     const { xScale, yScales, dimensions } = useChartGeometry();
     const font = useMemo(

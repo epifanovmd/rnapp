@@ -1,4 +1,4 @@
-import { DashPathEffect, Path } from "@shopify/react-native-skia";
+import { DashPathEffect, Group, Path } from "@shopify/react-native-skia";
 import React, { FC } from "react";
 import { SharedValue, useDerivedValue } from "react-native-reanimated";
 
@@ -12,12 +12,14 @@ import {
   TrendColorMap,
   TrendCompareMode,
   useChartGeometry,
+  useSeriesOpacity,
   useSeriesPath,
   useSeriesYScale,
   useTrendColor,
 } from "../../core";
 import { LineGapBridges } from "./LineGapBridges";
-import type { LineGapStyle } from "./types";
+import { LinePoints } from "./LinePoints";
+import type { LineGapStyle, LinePointsStyle } from "./types";
 
 export interface LineSeriesPathProps {
   seriesId: string;
@@ -27,6 +29,8 @@ export interface LineSeriesPathProps {
   connectGaps: boolean;
   /** Вид отрезков через разрывы; без него они не рисуются. */
   gapStyle?: LineGapStyle;
+  /** Кружки на точках; без него не рисуются. */
+  points?: LinePointsStyle;
   /** Рисовать и нижнюю границу. */
   showLow: boolean;
   color: string;
@@ -48,6 +52,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   curve,
   connectGaps,
   gapStyle,
+  points,
   showLow,
   color,
   colorByTrend,
@@ -60,6 +65,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
 }) => {
   const { xScale } = useChartGeometry();
   const yScale = useSeriesYScale(seriesId);
+  const opacity = useSeriesOpacity(seriesId);
   const chunk = useSeriesPath(seriesId, { curve, connectGaps });
   const path = useDerivedValue(() => {
     if (!chunk.value) return emptyPath();
@@ -81,7 +87,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   });
 
   return (
-    <>
+    <Group opacity={opacity}>
       {gapStyle && (
         <LineGapBridges
           seriesId={seriesId}
@@ -101,6 +107,9 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
       >
         {dashIntervals && <DashPathEffect intervals={dashIntervals} />}
       </Path>
-    </>
+      {points && (
+        <LinePoints seriesId={seriesId} lineColor={lineColor} {...points} />
+      )}
+    </Group>
   );
 };

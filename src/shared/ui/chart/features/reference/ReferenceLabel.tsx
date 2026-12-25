@@ -7,6 +7,7 @@ import {
   LABEL_PADDING_Y,
   matchChartFont,
   useChartGeometry,
+  useChartTheme,
 } from "../../core";
 import type { ReferenceAxis, referenceLabelOrigin } from "./reference-geometry";
 import type { ReferenceLabelProps } from "./types";
@@ -31,9 +32,12 @@ export const ReferenceLabel: FC<ReferenceLabelNodeProps> = ({
   labelPosition = "start",
   labelTextColor = color,
   labelBackground,
-  labelFontSize = 11,
-  labelFontFamily = "System",
+  labelFontSize: labelFontSizeProp,
+  labelFontFamily: labelFontFamilyProp,
 }) => {
+  const theme = useChartTheme();
+  const labelFontSize = labelFontSizeProp ?? theme.fontSize;
+  const labelFontFamily = labelFontFamilyProp ?? theme.fontFamily;
   const { plot } = useChartGeometry();
   const font = useMemo(
     () => matchChartFont(labelFontFamily, labelFontSize),

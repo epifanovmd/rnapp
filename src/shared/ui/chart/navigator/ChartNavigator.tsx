@@ -6,6 +6,8 @@ import {
   IChartSeries,
   OffscreenFreeze,
   StackMode,
+  useResolvedChartTheme,
+  withOpacity,
 } from "../core";
 import { NavigatorCanvas } from "./NavigatorCanvas";
 
@@ -40,9 +42,12 @@ export const ChartNavigator: FC<ChartNavigatorProps> = ({
   paddingLeft = 16,
   paddingRight = 16,
   lineColor,
-  maskColor = "rgba(100, 116, 139, 0.18)",
-  windowColor = "#3B82F6",
+  maskColor: maskColorProp,
+  windowColor: windowColorProp,
 }) => {
+  const theme = useResolvedChartTheme();
+  const maskColor = maskColorProp ?? withOpacity(theme.axisColor, 0.2);
+  const windowColor = windowColorProp ?? theme.accentColor;
   const [width, setWidth] = useState(0);
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.width;

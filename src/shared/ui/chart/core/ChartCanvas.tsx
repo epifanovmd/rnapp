@@ -13,6 +13,7 @@ import {
   useChartGesture,
   useChartSeries,
 } from "./context";
+import { ChartThemeContext, useChartTheme } from "./theme";
 import { useCanvasStyle } from "./visibility";
 
 export interface ChartCanvasProps extends PropsWithChildren {
@@ -25,20 +26,23 @@ export const ChartCanvas: FC<ChartCanvasProps> = ({ gesture, children }) => {
   const series = useChartSeries();
   const gestureContext = useChartGesture();
   const activeIndices = useChartActiveIndices();
+  const theme = useChartTheme();
   const canvasStyle = useCanvasStyle();
 
   return (
     <GestureDetector gesture={gesture}>
       <Canvas style={canvasStyle}>
-        <ChartGeometryContext.Provider value={geometry}>
-          <ChartSeriesContext.Provider value={series}>
-            <ChartGestureContext.Provider value={gestureContext}>
-              <ChartActiveIndicesContext.Provider value={activeIndices}>
-                {children}
-              </ChartActiveIndicesContext.Provider>
-            </ChartGestureContext.Provider>
-          </ChartSeriesContext.Provider>
-        </ChartGeometryContext.Provider>
+        <ChartThemeContext.Provider value={theme}>
+          <ChartGeometryContext.Provider value={geometry}>
+            <ChartSeriesContext.Provider value={series}>
+              <ChartGestureContext.Provider value={gestureContext}>
+                <ChartActiveIndicesContext.Provider value={activeIndices}>
+                  {children}
+                </ChartActiveIndicesContext.Provider>
+              </ChartGestureContext.Provider>
+            </ChartSeriesContext.Provider>
+          </ChartGeometryContext.Provider>
+        </ChartThemeContext.Provider>
       </Canvas>
     </GestureDetector>
   );

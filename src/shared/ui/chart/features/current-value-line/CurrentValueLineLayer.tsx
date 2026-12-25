@@ -29,6 +29,7 @@ import {
   scaleToRange,
   useChartGeometry,
   useChartSeries,
+  useChartTheme,
   useSeriesYScale,
 } from "../../core";
 import type { CurrentValueLineLayerProps } from "./types";
@@ -42,7 +43,7 @@ export const CurrentValueLineLayer: ChartLayerComponent<
   CurrentValueLineLayerProps
 > = ({
   visible = true,
-  color = "#3B82F6",
+  color: colorProp,
   showLine = true,
   strokeWidth = 1,
   lineType = "dashed",
@@ -56,14 +57,19 @@ export const CurrentValueLineLayer: ChartLayerComponent<
   labelPosition = "right",
   labelSide,
   formatLabel = defaultLabelFormatter,
-  labelFontSize = 11,
-  labelFontFamily = "System",
+  labelFontSize: labelFontSizeProp,
+  labelFontFamily: labelFontFamilyProp,
   labelBackground,
-  labelTextColor = "#FFFFFF",
+  labelTextColor: labelTextColorProp,
   animate = true,
   animationDuration = 250,
   seriesId,
 }) => {
+  const theme = useChartTheme();
+  const color = colorProp ?? theme.accentColor;
+  const labelFontSize = labelFontSizeProp ?? theme.fontSize;
+  const labelFontFamily = labelFontFamilyProp ?? theme.fontFamily;
+  const labelTextColor = labelTextColorProp ?? theme.accentTextColor;
   const { seriesShared } = useChartSeries();
   const { xScale, dimensions, plot } = useChartGeometry();
   const yScale = useSeriesYScale(seriesId);

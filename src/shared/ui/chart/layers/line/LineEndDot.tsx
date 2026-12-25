@@ -13,6 +13,7 @@ import {
   scaleToRange,
   TrendColorMap,
   TrendCompareMode,
+  useSeriesOpacity,
   useSeriesYScale,
   useTrendColor,
 } from "../../core";
@@ -82,7 +83,11 @@ export const LineEndDot: FC<LineEndDotProps> = ({
     () => (point.value ? vec(point.value.x, point.value.y) : vec(0, 0)),
     [point],
   );
-  const opacity = useDerivedValue(() => (point.value ? 1 : 0), [point]);
+  const seriesOpacity = useSeriesOpacity(seriesId);
+  const opacity = useDerivedValue(
+    () => (point.value ? seriesOpacity : 0),
+    [point, seriesOpacity],
+  );
 
   return (
     <Group opacity={opacity}>

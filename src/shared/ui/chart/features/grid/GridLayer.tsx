@@ -8,6 +8,7 @@ import {
   scaleToRange,
   useAxisTicks,
   useChartGeometry,
+  useChartTheme,
   useYAxisTicks,
 } from "../../core";
 import type { GridLayerProps } from "./types";
@@ -23,11 +24,13 @@ export const GridLayer = React.memo(
     yAxis = "left",
     showXLines = true,
     showYLines = true,
-    color = "#E2E8F0",
+    color: colorProp,
     strokeWidth = 1,
     lineType = "solid",
     dashArray,
   }: GridLayerProps) => {
+    const theme = useChartTheme();
+    const color = colorProp ?? theme.gridColor;
     const { xScale, yScales, plot } = useChartGeometry();
     const yScale = yScales[yAxis];
     const intervals = dashArray ?? DASH_PRESETS[lineType];

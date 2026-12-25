@@ -15,6 +15,9 @@ export interface ChartSeriesContextValue {
   /** Точки серий колонками — для worklet-ов. */
   seriesShared: SharedValue<SeriesColumns[]>;
   slices: DerivedValue<VisibleSlices>;
+  /** Выделенная серия; остальные — с `dimmedOpacity`. */
+  activeSeriesId?: string;
+  dimmedOpacity: number;
 }
 
 export const ChartSeriesContext = createContext<ChartSeriesContextValue | null>(

@@ -3,14 +3,12 @@ import React, { useMemo } from "react";
 
 import type { ChartLayerComponent } from "../../core";
 import {
-  DEFAULT_TREND_DOWN_COLOR,
-  DEFAULT_TREND_NEUTRAL_COLOR,
-  DEFAULT_TREND_UP_COLOR,
   selectSeries,
   TrendColorMap,
   TrendCompareMode,
   useChartGeometry,
   useChartSeries,
+  useChartTheme,
 } from "../../core";
 import { clipToPlotX, CurveType } from "../../core";
 import { AreaSeriesPath } from "./AreaSeriesPath";
@@ -59,14 +57,15 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
   const { plot } = useChartGeometry();
   const resolvedSeries = selectSeries(series, seriesId);
 
+  const theme = useChartTheme();
   const palette = useMemo<TrendColorMap>(
     () => ({
-      up: DEFAULT_TREND_UP_COLOR,
-      down: DEFAULT_TREND_DOWN_COLOR,
-      flat: DEFAULT_TREND_NEUTRAL_COLOR,
+      up: theme.upColor,
+      down: theme.downColor,
+      flat: theme.flatColor,
       ...trendColors,
     }),
-    [trendColors],
+    [theme, trendColors],
   );
 
   if (!visible) {

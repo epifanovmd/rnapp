@@ -48,6 +48,13 @@ export interface CrosshairLayerProps {
   labelFontFamily?: string;
   labelBackground?: string;
   labelTextColor?: string;
+  /**
+   * К ближайшей точке данных; `false` — ровно под пальцем: одна горизонталь, а
+   * чипы показывают значения шкал. По умолчанию `true`.
+   */
+  snap?: boolean;
+  /** Виброотклик при смене точки (только `snap`). По умолчанию `false`. */
+  haptics?: boolean;
   /** Рисовать вторую линию, пока активно второе касание (нужен `Chart.twoFingerEnabled`). */
   showSecondTouch?: boolean;
   /** Цвет второй линии/чипов (по умолчанию — как у первой, `color`). */

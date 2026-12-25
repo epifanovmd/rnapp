@@ -56,6 +56,13 @@ summary: Графики на Skia и Reanimated — серии до миллио
 - События — `core/events`: прокрутка, зум, `onReachStart` для догрузки истории (окно при
   этом остаётся на месте), `onPointPress`. `Chart.overlay` — компоненты React Native
   поверх холста, с доступом к контекстам графика.
+- `core/theme` — `ChartTheme`: цвета и шрифт всех слоёв из темы приложения
+  (`createChartTheme`), правки — `Chart.theme`, пропс слоя важнее. В своём слое —
+  `useChartTheme`.
+- `Chart.activeSeriesId` приглушает остальные серии; слой серии берёт непрозрачность из
+  `useSeriesOpacity`.
+- Наложившиеся подписи оси пропускаются (`labelStride`) — по значению деления, а не по
+  месту в окне: при прокрутке они не мигают.
 - Нажатие — `useChartTapEffect`: график распознаёт касание, слой сам проверяет попадание
   на UI-потоке. При включённом двойном тапе приходит после его ожидания.
 - Две оси Y: `series.yAxis` выбирает шкалу, `Chart.rightAxis` настраивает правую. Слой
@@ -73,7 +80,7 @@ summary: Графики на Skia и Reanimated — серии до миллио
 ## Зависимости
 
 `@shopify/react-native-skia`, `react-native-reanimated`, `react-native-worklets`,
-`react-native-gesture-handler`; из кита — `chip`, `flex-view`,
+`react-native-gesture-handler`, `react-native-haptic-feedback`, `@shared/lib/theme`; из кита — `chip`, `flex-view`,
 `skeleton`, `text`.
 
 ## Gotcha

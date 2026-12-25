@@ -5,11 +5,10 @@ import { useDerivedValue } from "react-native-reanimated";
 import {
   BandSizing,
   clipToPlotX,
-  DEFAULT_TREND_DOWN_COLOR,
-  DEFAULT_TREND_UP_COLOR,
   resolveBandFrame,
   useChartGeometry,
   useChartSeries,
+  useChartTheme,
   useSeriesYScale,
   useSyncedSharedValue,
 } from "../../core";
@@ -54,8 +53,8 @@ export const CandleLayer = memo(
     visible = true,
     seriesId,
     variant = "candle",
-    upColor = DEFAULT_TREND_UP_COLOR,
-    downColor = DEFAULT_TREND_DOWN_COLOR,
+    upColor: upColorProp,
+    downColor: downColorProp,
     lineWidth = 1,
     bodyWidth,
     minBodyWidth = 3,
@@ -63,6 +62,9 @@ export const CandleLayer = memo(
     gap = 0.25,
     opacity = 1,
   }: CandleLayerProps) => {
+    const theme = useChartTheme();
+    const upColor = upColorProp ?? theme.upColor;
+    const downColor = downColorProp ?? theme.downColor;
     const { columns, interval } = useChartSeries();
     const { xScale, plot } = useChartGeometry();
     const target = columns.find(item =>

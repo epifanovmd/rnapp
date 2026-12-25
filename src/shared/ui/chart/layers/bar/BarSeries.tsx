@@ -7,6 +7,7 @@ import {
   useChartGesture,
   useChartSeries,
   useChartTapEffect,
+  useSeriesOpacity,
 } from "../../core";
 import { BarColorResolver, resolveBarPalette } from "./bar-colors";
 import type { BarSlot } from "./bar-groups";
@@ -33,7 +34,7 @@ interface BarSeriesProps {
 export const BarSeries: FC<BarSeriesProps> = ({
   slot,
   options,
-  opacity,
+  opacity: opacityProp,
   inactiveOpacity,
   gradientTo,
   negativeColor,
@@ -42,6 +43,7 @@ export const BarSeries: FC<BarSeriesProps> = ({
   onPress,
 }) => {
   const { series } = slot;
+  const opacity = opacityProp * useSeriesOpacity(series.id);
   const { series: allSeries } = useChartSeries();
   const { isActive } = useChartGesture();
   const palette = useMemo(

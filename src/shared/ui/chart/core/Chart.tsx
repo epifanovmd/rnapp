@@ -16,6 +16,7 @@ import { useChartInteraction } from "./interaction/useChartInteraction";
 import { useChartTap } from "./interaction/useChartTap";
 import { useViewportGestures } from "./interaction/useViewportGestures";
 import { ChartPlaceholder, resolveChartStatus } from "./status";
+import { ChartThemeContext, useResolvedChartTheme } from "./theme";
 import {
   ChartDimensions,
   ChartPadding,
@@ -70,6 +71,9 @@ export const Chart: FC<ChartProps> = ({
   rightAxis,
   viewport: viewportProp,
   zoom: zoomProp = false,
+  activeSeriesId,
+  dimmedOpacity,
+  theme: themeOverrides,
   stackMode,
   xBandInset,
   xPaddingRatio,
@@ -101,6 +105,7 @@ export const Chart: FC<ChartProps> = ({
   children,
   overlay,
 }) => {
+  const theme = useResolvedChartTheme(themeOverrides);
   const [measuredWidth, setMeasuredWidth] = useState(widthProp ?? 0);
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
@@ -292,6 +297,8 @@ export const Chart: FC<ChartProps> = ({
             xDomain={xDomain}
             yAxes={yAxes}
             viewport={viewport}
+            activeSeriesId={activeSeriesId}
+            dimmedOpacity={dimmedOpacity}
             stackMode={stackMode}
             xBandInset={xBandInset}
             xPaddingRatio={xPaddingRatio}
@@ -299,13 +306,20 @@ export const Chart: FC<ChartProps> = ({
             interaction={baseInteractionState}
             onChange={onChange}
           >
-            <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
-            {onPointPress && <PointPressHandler onPointPress={onPointPress} />}
-            {overlay && (
-              <View style={StyleSheet.absoluteFill} pointerEvents={"box-none"}>
-                {overlay}
-              </View>
-            )}
+            <ChartThemeContext.Provider value={theme}>
+              <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
+              {onPointPress && (
+                <PointPressHandler onPointPress={onPointPress} />
+              )}
+              {overlay && (
+                <View
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents={"box-none"}
+                >
+                  {overlay}
+                </View>
+              )}
+            </ChartThemeContext.Provider>
           </ChartProvider>
         </ChartAccessibility>
       )}

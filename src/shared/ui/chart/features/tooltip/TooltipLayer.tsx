@@ -15,6 +15,7 @@ import {
   useChartGeometry,
   useChartGesture,
   useChartSeries,
+  useChartTheme,
   useIndicesEffect,
 } from "../../core";
 import {
@@ -41,10 +42,10 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   visible = true,
   placement = "above-left",
   offset = 12,
-  backgroundColor = "rgba(15, 23, 42, 0.92)",
-  textColor = "#FFFFFF",
-  fontSize = 12,
-  fontFamily = "System",
+  backgroundColor: backgroundColorProp,
+  textColor: textColorProp,
+  fontSize: fontSizeProp,
+  fontFamily: fontFamilyProp,
   borderRadius = 8,
   borderColor,
   borderWidth = 1,
@@ -52,7 +53,7 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   paddingY = LABEL_PADDING_Y,
   showDots = true,
   formatTitle,
-  titleColor = textColor,
+  titleColor: titleColorProp,
   sortPoints,
   formatRow = defaultFormatRow,
   anchorToPoint = false,
@@ -60,6 +61,12 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   showSecondTouch = true,
   onVisibilityChange,
 }) => {
+  const theme = useChartTheme();
+  const backgroundColor = backgroundColorProp ?? theme.tooltipBackground;
+  const textColor = textColorProp ?? theme.tooltipTextColor;
+  const fontSize = fontSizeProp ?? theme.fontSize + 1;
+  const fontFamily = fontFamilyProp ?? theme.fontFamily;
+  const titleColor = titleColorProp ?? textColor;
   const { series } = useChartSeries();
   const { dimensions } = useChartGeometry();
   const { isActive } = useChartGesture();

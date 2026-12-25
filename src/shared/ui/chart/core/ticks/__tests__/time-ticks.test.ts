@@ -43,6 +43,25 @@ describe("timeTicks", () => {
     ]);
   });
 
+  it("через неделю — те же понедельники из любого окна", () => {
+    const ticksFrom = (day: number) =>
+      timeTicks(
+        new Date(2025, 0, day).getTime(),
+        new Date(2025, 1, day + 15).getTime(),
+        4,
+      );
+    const first = ticksFrom(1);
+    const shifted = ticksFrom(9);
+
+    expect(first).toMatchObject({ unit: "week", count: 2 });
+    for (const value of first.values) {
+      expect(new Date(value).getDay()).toBe(1);
+    }
+    expect(shifted.values.slice(0, 2)).toEqual(
+      first.values.filter(value => value >= shifted.values[0]).slice(0, 2),
+    );
+  });
+
   it("недели — с понедельника", () => {
     const start = new Date(2025, 0, 1).getTime();
     const end = new Date(2025, 0, 29).getTime();

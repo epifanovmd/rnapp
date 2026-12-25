@@ -10,6 +10,7 @@ import {
   scaleToRange,
   useAxisTicks,
   useChartGeometry,
+  useChartTheme,
 } from "../../core";
 import { AxisLabelsNode } from "./AxisLabelsNode";
 import type { AxisLayerBaseProps } from "./types";
@@ -31,21 +32,28 @@ export const AxisLayerX = React.memo(
     tickCount = 5,
     ticks: mode = "nice",
     formatLabel,
-    color = "#94A3B8",
+    color: colorProp,
     showAxisLine = true,
     lineWidth = 1,
-    labelColor = "#64748B",
-    fontSize = 11,
-    fontFamily = "System",
+    labelColor: labelColorProp,
+    fontSize: fontSizeProp,
+    fontFamily: fontFamilyProp,
+    fontWeight,
+    hideOverlapping = true,
     showTicks = true,
     tickLength = 4,
     labelBackground,
     background,
   }: AxisLayerXProps) => {
+    const theme = useChartTheme();
+    const color = colorProp ?? theme.axisColor;
+    const labelColor = labelColorProp ?? theme.labelColor;
+    const fontSize = fontSizeProp ?? theme.fontSize;
+    const fontFamily = fontFamilyProp ?? theme.fontFamily;
     const { xScale, plot } = useChartGeometry();
     const font = useMemo(
-      () => matchChartFont(fontFamily, fontSize),
-      [fontFamily, fontSize],
+      () => matchChartFont(fontFamily, fontSize, fontWeight),
+      [fontFamily, fontSize, fontWeight],
     );
     const format = useMemo<AxisLabelFormatter>(
       () =>
@@ -160,6 +168,8 @@ export const AxisLayerX = React.memo(
           fontSize={fontSize}
           color={labelColor}
           background={labelBackground}
+          hideOverlapping={hideOverlapping}
+          isHorizontal={true}
         />
       </Group>
     );

@@ -2,7 +2,7 @@ import { DashPathEffect, Group, Line, vec } from "@shopify/react-native-skia";
 import React, { memo } from "react";
 import { useDerivedValue } from "react-native-reanimated";
 
-import { DASH_PRESETS, useChartGeometry } from "../../core";
+import { DASH_PRESETS, useChartGeometry, useChartTheme } from "../../core";
 import { referenceLabelOrigin, referencePixel } from "./reference-geometry";
 import { ReferenceLabel } from "./ReferenceLabel";
 import type { ReferenceLineLayerProps } from "./types";
@@ -14,13 +14,15 @@ export const ReferenceLineLayer = memo(
     axis = "y",
     yAxis = "left",
     value,
-    color = "#EF4444",
+    color: colorProp,
     strokeWidth = 1,
     lineType = "dashed",
     dashArray,
     label,
     ...labelProps
   }: ReferenceLineLayerProps) => {
+    const theme = useChartTheme();
+    const color = colorProp ?? theme.downColor;
     const { xScale, yScales, plot } = useChartGeometry();
     const scale = axis === "x" ? xScale : yScales[yAxis];
     const intervals = dashArray ?? DASH_PRESETS[lineType];

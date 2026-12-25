@@ -14,6 +14,7 @@ import {
   layoutGlyphs,
   matchChartFont,
   shapeGlyphs,
+  useChartTheme,
 } from "../../core";
 import {
   BarValues,
@@ -37,10 +38,14 @@ export const BarValueLabels: FC<BarValueLabelsProps> = ({
   series,
   input,
   format,
-  color = "#64748B",
-  fontSize = 10,
-  fontFamily = "System",
+  color: colorProp,
+  fontSize: fontSizeProp,
+  fontFamily: fontFamilyProp,
 }) => {
+  const theme = useChartTheme();
+  const color = colorProp ?? theme.labelColor;
+  const fontSize = fontSizeProp ?? theme.fontSize - 1;
+  const fontFamily = fontFamilyProp ?? theme.fontFamily;
   const font = useMemo(
     () => matchChartFont(fontFamily, fontSize),
     [fontFamily, fontSize],

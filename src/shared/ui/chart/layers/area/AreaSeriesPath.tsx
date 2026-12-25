@@ -10,6 +10,7 @@ import {
   TrendColorMap,
   TrendCompareMode,
   useChartGeometry,
+  useSeriesOpacity,
   useSeriesPath,
   useSeriesYScale,
   useTrendColor,
@@ -49,11 +50,12 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   colorByTrend,
   trendCompare,
   palette,
-  opacity,
+  opacity: opacityProp,
   gradient,
   gradientTop,
   gradientBottom,
 }) => {
+  const opacity = opacityProp * useSeriesOpacity(seriesId);
   const { xScale } = useChartGeometry();
   const yScale = useSeriesYScale(seriesId);
   const baselineY = useDerivedValue(

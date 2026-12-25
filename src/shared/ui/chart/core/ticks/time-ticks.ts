@@ -37,6 +37,7 @@ const TIME_STEPS: TimeStep[] = [
   { unit: "day", count: 1, ms: DAY },
   { unit: "day", count: 2, ms: 2 * DAY },
   { unit: "week", count: 1, ms: 7 * DAY },
+  { unit: "week", count: 2, ms: 14 * DAY },
   { unit: "month", count: 1, ms: 30 * DAY },
   { unit: "month", count: 3, ms: 91 * DAY },
   { unit: "month", count: 6, ms: 182 * DAY },
@@ -86,6 +87,11 @@ const floorToStep = (value: number, step: TimeStep): Date => {
       date.setHours(0, 0, 0, 0);
       // Неделя — с понедельника.
       date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+      // Чётность — от эпохи: при прокрутке шаг через неделю не сбивается.
+      date.setDate(
+        date.getDate() -
+          7 * (Math.round(date.getTime() / (7 * DAY)) % step.count),
+      );
       break;
     case "month":
       date.setHours(0, 0, 0, 0);

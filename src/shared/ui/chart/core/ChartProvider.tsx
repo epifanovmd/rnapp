@@ -44,6 +44,8 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   viewport,
   xDomain,
   yAxes,
+  activeSeriesId,
+  dimmedOpacity = 0.2,
   stackMode = "normal",
   xBandInset = false,
   xPaddingRatio,
@@ -162,8 +164,18 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
       interval,
       seriesShared,
       slices,
+      activeSeriesId,
+      dimmedOpacity,
     }),
-    [series, packed.columns, interval, seriesShared, slices],
+    [
+      series,
+      packed.columns,
+      interval,
+      seriesShared,
+      slices,
+      activeSeriesId,
+      dimmedOpacity,
+    ],
   );
 
   const gestureValue = useMemo<ChartGestureContextValue>(

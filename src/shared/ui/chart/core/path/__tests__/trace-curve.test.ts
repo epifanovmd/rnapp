@@ -1,5 +1,5 @@
 import type { PointColumns } from "../../data/point-columns";
-import { traceCurve } from "../trace-curve";
+import { CurveType, traceCurve } from "../trace-curve";
 
 interface Segment {
   c1x: number;
@@ -16,7 +16,7 @@ const columns = (points: [number, number][]): PointColumns => ({
 });
 
 /** Команды пути вместо Skia. */
-const trace = (points: PointColumns, curve: "linear" | "smooth") => {
+const trace = (points: PointColumns, curve: CurveType) => {
   const moves: [number, number][] = [];
   const lines: [number, number][] = [];
   const segments: Segment[] = [];
@@ -140,6 +140,37 @@ describe("traceCurve: smooth", () => {
 
     expect(segments).toEqual([]);
     expect(lines).toEqual([[1, 1]]);
+  });
+});
+
+describe("traceCurve: step", () => {
+  const steps = columns([
+    [0, 1],
+    [10, 5],
+    [20, 2],
+  ]);
+
+  it("значение держится до следующей точки", () => {
+    expect(trace(steps, "step").lines).toEqual([
+      [10, 1],
+      [10, 5],
+      [20, 5],
+      [20, 2],
+    ]);
+  });
+
+  it("обратный обход — те же ступени: края стопки встык", () => {
+    const reversed = {
+      xs: steps.xs.slice().reverse(),
+      ys: steps.ys.slice().reverse(),
+    };
+
+    expect(trace(reversed, "step").lines).toEqual([
+      [20, 5],
+      [10, 5],
+      [10, 1],
+      [0, 1],
+    ]);
   });
 });
 

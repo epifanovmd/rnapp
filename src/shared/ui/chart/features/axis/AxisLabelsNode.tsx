@@ -7,7 +7,11 @@ import {
 } from "react-native-reanimated";
 
 import { layoutGlyphs, LinearScale, SkFont } from "../../core";
-import { AxisLabelPlacer, layoutAxisLabels } from "./layout-axis-labels";
+import {
+  AxisLabelPlacer,
+  labelStride,
+  layoutAxisLabels,
+} from "./layout-axis-labels";
 import type { AxisLabels } from "./useAxisLabels";
 
 interface AxisLabelsNodeProps {
@@ -18,6 +22,10 @@ interface AxisLabelsNodeProps {
   fontSize: number;
   color: string;
   background?: string;
+  /** Не рисовать подписи, которые наложились бы на соседние. */
+  hideOverlapping: boolean;
+  /** Подписи идут вдоль оси своей шириной (ось X), а не высотой. */
+  isHorizontal: boolean;
 }
 
 /** Все подписи оси одним узлом глифов: позиции — на UI-потоке. */
@@ -29,11 +37,21 @@ export const AxisLabelsNode: FC<AxisLabelsNodeProps> = ({
   fontSize,
   color,
   background,
+  hideOverlapping,
+  isHorizontal,
 }) => {
-  const placed = useDerivedValue(
-    () => layoutAxisLabels(labels.value, scale.value, place),
-    [labels, scale, place],
-  );
+  const placed = useDerivedValue(() => {
+    const { values, widths } = labels.value;
+    const stride = hideOverlapping
+      ? labelStride(
+          values,
+          isHorizontal ? widths : widths.map(() => fontSize),
+          scale.value,
+        )
+      : 1;
+
+    return layoutAxisLabels(labels.value, scale.value, place, stride);
+  }, [labels, scale, place, hideOverlapping, isHorizontal, fontSize]);
 
   const glyphs = useDerivedValue(
     () => layoutGlyphs(labels.value.runs, placed.value),

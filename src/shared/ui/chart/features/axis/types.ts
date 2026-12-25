@@ -26,6 +26,10 @@ export interface AxisLayerBaseProps {
   fontSize?: number;
   /** Передаётся в matchFont. */
   fontFamily?: string;
+  /** Начертание подписей. По умолчанию `"normal"`. */
+  fontWeight?: "normal" | "bold";
+  /** Пропускать подписи, которые наложились бы на соседние. По умолчанию `true`. */
+  hideOverlapping?: boolean;
   showTicks?: boolean;
   /** px */
   tickLength?: number;

@@ -17,11 +17,6 @@ export type {
   TrendDirection,
 } from "../utils/compute-trend-direction";
 
-/** Дефолтные цвета роста/падения/отсутствия изменений — общие для `LineLayer`, `AreaLayer`. */
-export const DEFAULT_TREND_UP_COLOR = "#10B981";
-export const DEFAULT_TREND_DOWN_COLOR = "#EF4444";
-export const DEFAULT_TREND_NEUTRAL_COLOR = "#94A3B8";
-
 export interface UseTrendColorOptions {
   seriesShared: SharedValue<SeriesColumns[]>;
   seriesId: string;
