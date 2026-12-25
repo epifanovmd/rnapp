@@ -23,6 +23,8 @@ export interface AreaSeriesPathProps {
   seriesId: string;
   seriesShared: SharedValue<SeriesColumns[]>;
   curve: CurveType;
+  /** Вести область через разрывы. */
+  connectGaps: boolean;
   /** Y-координата базовой линии (px). */
   baselineY: DerivedValue<number>;
   color: string;
@@ -43,6 +45,7 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   seriesId,
   seriesShared,
   curve,
+  connectGaps,
   baselineY,
   color,
   colorByTrend,
@@ -54,7 +57,7 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   gradientBottom,
 }) => {
   const { xScale, yScale } = useChartGeometry();
-  const chunk = useSeriesPath(seriesId, curve);
+  const chunk = useSeriesPath(seriesId, { curve, connectGaps });
   const path = useDerivedValue(
     () =>
       chunk.value

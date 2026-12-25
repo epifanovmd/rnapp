@@ -9,9 +9,9 @@ export interface RangeStats {
   avg: number;
 }
 
-/** Сводка по точкам `[from, to]`; `null` — диапазон пуст или вне данных. */
+/** Сводка по точкам `[from, to]` без разрывов; `null` — диапазон пуст или вне данных. */
 export const computeRangeStats = (
-  data: { y: number }[],
+  data: { y: number | null }[],
   from: number,
   to: number,
 ): RangeStats | null => {
@@ -20,17 +20,23 @@ export const computeRangeStats = (
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
+  let count = 0;
+  let first = NaN;
+  let last = NaN;
 
   for (let index = from; index <= to; index++) {
     const { y } = data[index];
 
+    if (y === null || Number.isNaN(y)) continue;
+    if (count === 0) first = y;
+    last = y;
+    count += 1;
     if (y < min) min = y;
     if (y > max) max = y;
     sum += y;
   }
 
-  const first = data[from].y;
-  const last = data[to].y;
+  if (count === 0) return null;
 
   return {
     left: from,
@@ -39,6 +45,6 @@ export const computeRangeStats = (
     deltaPct: first !== 0 ? ((last - first) / Math.abs(first)) * 100 : 0,
     min,
     max,
-    avg: Math.round(sum / (to - from + 1)),
+    avg: Math.round(sum / count),
   };
 };

@@ -5,7 +5,7 @@ import { getRevenueSeries } from "./chart-mock-data";
 /** Точка максимальной выручки. */
 export const getPeakRevenue = () =>
   getRevenueSeries()[0].data.reduce((best, datum) =>
-    datum.y > best.y ? datum : best,
+    (datum.y ?? -Infinity) > (best.y ?? -Infinity) ? datum : best,
   );
 
 export const formatTooltipRow = (point: {

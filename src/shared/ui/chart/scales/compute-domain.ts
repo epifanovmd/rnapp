@@ -6,7 +6,7 @@ export interface ComputeDomainOptions {
   paddingRatio?: number;
 }
 
-const accessors: Record<"x" | "y", (datum: ChartDatum) => number> = {
+const accessors: Record<"x" | "y", (datum: ChartDatum) => number | null> = {
   x: datum => datum.x,
   y: datum => datum.y,
 };
@@ -60,6 +60,7 @@ export const computeDomain = (
     item.data.forEach(datum => {
       const value = accessor(datum);
 
+      if (value === null) return;
       if (value < min) min = value;
       if (value > max) max = value;
     });

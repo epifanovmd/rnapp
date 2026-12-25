@@ -3,6 +3,7 @@ import { DerivedValue, useAnimatedReaction } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import type { ActivePoint, IChartSeries } from "../types";
+import { collectActivePoints } from "./useActivePoints";
 
 /**
  * Реагирует на смену активной точки (первое касание) и вызывает `onChange`
@@ -58,10 +59,7 @@ export const useActivePointChange = (
     }
 
     const currentSeries = seriesRef.current;
-    const points: ActivePoint[] = currentSeries
-      .filter(item => item.data[activeIndex] !== undefined)
-      .map(item => ({ series: item, datum: item.data[activeIndex] }));
 
-    handler(points.length > 0 ? points : null);
+    handler(collectActivePoints(currentSeries, activeIndex));
   }, [activeIndex]);
 };

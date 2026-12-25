@@ -16,7 +16,11 @@ const MIN_LEVEL_LENGTH = 64;
 /** Корзина прореживания: из 4 точек остаются минимум и максимум в порядке по X. */
 const BUCKET = 4;
 
-/** Следующий уровень: min-max каждой корзины — пики не теряются. */
+/**
+ * Следующий уровень: min-max каждой корзины — пики не теряются. Корзина
+ * целиком из разрыва остаётся разрывом; разрыв уже корзины (пары пикселей
+ * на экране) на этом уровне не виден.
+ */
 const decimate = ({ xs, ys }: PointColumns): PointColumns => {
   "worklet";
 
@@ -30,10 +34,10 @@ const decimate = ({ xs, ys }: PointColumns): PointColumns => {
     const end = Math.min(start + BUCKET, count);
     let minIndex = start;
     let maxIndex = start;
-    let min = ys[start];
-    let max = min;
+    let min = Infinity;
+    let max = -Infinity;
 
-    for (let index = start + 1; index < end; index++) {
+    for (let index = start; index < end; index++) {
       const y = ys[index];
 
       if (y < min) {
@@ -45,6 +49,9 @@ const decimate = ({ xs, ys }: PointColumns): PointColumns => {
         maxIndex = index;
       }
     }
+
+    // В разрыве остаются оба края: он редеет вдвое, как и данные вокруг.
+    if (min > max) maxIndex = end - 1;
 
     const first = Math.min(minIndex, maxIndex);
 

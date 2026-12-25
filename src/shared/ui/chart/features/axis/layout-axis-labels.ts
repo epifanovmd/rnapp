@@ -1,4 +1,8 @@
-import { isInScaleRange, LinearScale, scaleToRange } from "../../core";
+import {
+  isInScaleRange,
+  LinearScale,
+  scaleToRange,
+} from "../../core/scale/linear-scale";
 import type { AxisLabels } from "./useAxisLabels";
 
 /** Позиция подписи: левый край базовой линии по пикселю деления и ширине текста. */

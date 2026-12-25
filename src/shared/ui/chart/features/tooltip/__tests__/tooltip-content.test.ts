@@ -1,8 +1,6 @@
 import type { IChartSeries } from "../../../core/types";
 import { buildTooltipContent } from "../tooltip-content";
 
-jest.mock("../../../core", () => ({}));
-
 const font = {
   measureText: (text: string) => ({
     x: 0,
@@ -47,6 +45,14 @@ describe("buildTooltipContent", () => {
     expect(
       buildTooltipContent(series, 2, 1, options).rows.map(row => row.text),
     ).toEqual(["a2", "a3"]);
+  });
+
+  it("разрыв в точке — строки серии нет", () => {
+    const gap: IChartSeries = { id: "g", color: "", data: [{ x: 0, y: null }] };
+
+    expect(buildTooltipContent([gap, series[1]], 0, -1, options).rows).toEqual([
+      { text: "b100", color: "blue" },
+    ]);
   });
 
   it("нет касания — пусто", () => {

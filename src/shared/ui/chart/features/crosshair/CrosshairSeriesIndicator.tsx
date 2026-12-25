@@ -6,8 +6,8 @@ import { EMPTY_CHIP, scaleToRange } from "../../core";
 import { CrosshairYLabel } from "./CrosshairYLabel";
 import type { CrosshairSeriesIndicatorProps } from "./types";
 
-/** Одна ссылка без касания: прокрутка окна не будит линии и подписи. */
-const HIDDEN_POINT = { x: 0, y: 0 };
+/** За холстом: точки нет или она в разрыве. Одна ссылка — прокрутка окна не будит линии и подписи. */
+const HIDDEN_POINT = { x: -1e4, y: -1e4 };
 
 export const CrosshairSeriesIndicator = React.memo(
   ({
@@ -40,7 +40,7 @@ export const CrosshairSeriesIndicator = React.memo(
       const index = activeIndices.value[seriesIndex] ?? -1;
       const columns = seriesShared.value[seriesIndex]?.levels[0];
 
-      return columns && index >= 0 && index < columns.xs.length
+      return columns && index >= 0 && !Number.isNaN(columns.ys[index] ?? NaN)
         ? {
             x: scaleToRange(xScale.value, columns.xs[index]),
             y: scaleToRange(yScale.value, columns.ys[index]),

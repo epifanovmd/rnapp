@@ -25,6 +25,10 @@ export interface ViewportGesturesOptions {
   zoom: Required<ChartZoomOptions>;
   plot: ChartPlotRect;
   xReverse: boolean;
+  /** Показано перекрестие: начатые под ним жесты окно не двигают. */
+  inspecting: SharedValue<boolean>;
+  /** Выставляется, пока окно ведут пальцем (без инерции). */
+  navigating: SharedValue<boolean>;
   activeOffsetX?: number | [number, number];
   failOffsetY?: number | [number, number];
 }
@@ -50,6 +54,8 @@ export const useViewportGestures = (
     zoom,
     plot,
     xReverse,
+    inspecting,
+    navigating,
     activeOffsetX,
     failOffsetY,
   }: ViewportGesturesOptions,
@@ -58,6 +64,12 @@ export const useViewportGestures = (
   const { limits, range, setNow, animateTo, notify, stop } = worklets;
   const panActive = useSharedValue(false);
   const pinchActive = useSharedValue(false);
+  /**
+   * Жест начат под перекрестием — игнорируется до своего конца: перекрестие
+   * гаснет раньше, чем приходит `onDeactivate`.
+   */
+  const panIgnored = useSharedValue(false);
+  const pinchIgnored = useSharedValue(false);
   /** Окно без сопротивления: копится сдвиг пальца, на экран — с rubber. */
   const rawStart = useSharedValue(0);
   /** В этом жесте прокрутки был pinch — без инерции на отпускании. */
@@ -101,6 +113,10 @@ export const useViewportGestures = (
     activeOffsetX,
     failOffsetY,
     onActivate: () => {
+      panIgnored.value = inspecting.value;
+      if (panIgnored.value) return;
+
+      navigating.value = true;
       stop();
       panActive.value = true;
       pinchedDuringPan.value = false;
@@ -108,7 +124,7 @@ export const useViewportGestures = (
       rawStart.value = range().start;
     },
     onUpdate: event => {
-      if (pinchActive.value) {
+      if (panIgnored.value || pinchActive.value) {
         return;
       }
 
@@ -131,6 +147,8 @@ export const useViewportGestures = (
       );
     },
     onDeactivate: event => {
+      if (panIgnored.value) return;
+
       if (pinchActive.value || pinchedDuringPan.value) {
         pinchedDuringPan.value = false;
         panActive.value = false;
@@ -167,11 +185,18 @@ export const useViewportGestures = (
         },
       );
     },
+    onFinalize: () => {
+      navigating.value = pinchActive.value;
+    },
   });
 
   const pinch = usePinchGesture({
     enabled: enabled && zoom.pinch,
     onActivate: event => {
+      pinchIgnored.value = inspecting.value;
+      if (pinchIgnored.value) return;
+
+      navigating.value = true;
       stop();
       pinchActive.value = true;
       if (panActive.value) pinchedDuringPan.value = true;
@@ -185,6 +210,8 @@ export const useViewportGestures = (
       pinchPointers.value = event.numberOfPointers;
     },
     onUpdate: event => {
+      if (pinchIgnored.value) return;
+
       // При отпускании одного пальца фокус прыгает на оставшийся — такие
       // события пропускаются; возврат второго пальца — новая точка привязки.
       if (event.numberOfPointers !== 2) {
@@ -217,10 +244,13 @@ export const useViewportGestures = (
       );
     },
     onDeactivate: () => {
+      if (pinchIgnored.value) return;
+
       settleInside();
     },
     onFinalize: () => {
       pinchActive.value = false;
+      navigating.value = panActive.value;
       if (panActive.value) reanchorPan.value = true;
     },
   });

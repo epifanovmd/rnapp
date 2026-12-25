@@ -3,6 +3,7 @@ import React, { FC } from "react";
 
 import { BigDataDemo } from "./BigDataDemo";
 import { ChartCard } from "./ChartCard";
+import { GapsDemo } from "./GapsDemo";
 import { LegendDemo } from "./LegendDemo";
 import { LivePriceDemo } from "./LivePriceDemo";
 import { RevenueDemo } from "./RevenueDemo";
@@ -29,6 +30,15 @@ export const ChartsDemo: FC = () => {
             }
           >
             <LivePriceDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Разрывы в данных"}
+            description={
+              "Точка с y: null — разрыв. Через него можно провести пунктир или саму линию; одиночный замер виден точкой."
+            }
+          >
+            <GapsDemo />
           </ChartCard>
 
           <ChartCard

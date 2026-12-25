@@ -1,5 +1,6 @@
 import type { ChipLabel, IChartSeries, SkFont } from "../../core";
-import { EMPTY_CHIP, measureChip } from "../../core";
+import { hasValue } from "../../core/data/point-value";
+import { EMPTY_CHIP, measureChip } from "../../core/utils/chip-label";
 
 /** Подписи перекрестия: X — по первой серии, Y — по каждой. */
 export interface CrosshairLabels {
@@ -34,7 +35,9 @@ export const buildCrosshairLabels = (
       ? series.map((item, index) => {
           const datum = item.data[indices[index] ?? -1];
 
-          return datum ? measureChip(font, formatY(datum.y, item)) : EMPTY_CHIP;
+          return hasValue(datum)
+            ? measureChip(font, formatY(datum.y, item))
+            : EMPTY_CHIP;
         })
       : [],
   };

@@ -1,7 +1,7 @@
 import type { ChartDatum } from "../types";
 
 /**
- * Точки колонками: в worklet-ы уходят копией памяти, а не пообъектной
+ * Точки колонками; разрыв — `NaN` в `ys`: в worklet-ы уходят копией памяти, а не пообъектной
  * сериализацией, — на 100 000 точек это доли миллисекунды вместо секунды.
  */
 export interface PointColumns {
@@ -34,7 +34,8 @@ export const packPoints = (
   let { xMin, xMax, yMin, yMax } = EMPTY_EXTENT;
 
   for (let index = 0; index < count; index++) {
-    const { x, y } = data[index];
+    const { x } = data[index];
+    const y = data[index].y ?? NaN;
 
     xs[index] = x;
     ys[index] = y;

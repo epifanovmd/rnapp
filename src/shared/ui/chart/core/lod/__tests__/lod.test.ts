@@ -54,6 +54,45 @@ describe("buildLodLevels", () => {
   });
 });
 
+describe("разрывы", () => {
+  const data = line(4096, x => (x >= 1000 && x < 1400 ? NaN : x));
+  const levels = buildLodLevels(data);
+
+  it("широкий разрыв остаётся на уровнях, где он виден", () => {
+    for (const { xs, ys } of levels.slice(0, 5)) {
+      const inside = [...ys].filter(
+        (_, index) => xs[index] >= 1000 && xs[index] < 1400,
+      );
+
+      expect(inside.some(Number.isNaN)).toBe(true);
+    }
+  });
+
+  it("значения рядом с разрывом не теряются", () => {
+    for (const { ys } of levels) {
+      const values = [...ys].filter(y => !Number.isNaN(y));
+
+      expect(Math.min(...values)).toBe(0);
+      expect(Math.max(...values)).toBe(4095);
+    }
+  });
+
+  it("одиночные пропуски уходят с первым же уровнем", () => {
+    const sparse = buildLodLevels(line(1024, x => (x % 4 === 0 ? NaN : x)));
+
+    expect([...sparse[1].ys].some(Number.isNaN)).toBe(false);
+  });
+
+  it("экстент среза разрывы не портят", () => {
+    expect(
+      sliceExtent(data, { level: 0, from: 990, to: 1410 }, 990, 1410),
+    ).toEqual([990, 1410]);
+    expect(
+      sliceExtent(data, { level: 0, from: 1100, to: 1200 }, 1100, 1200),
+    ).toBeNull();
+  });
+});
+
 describe("поиск по X", () => {
   const xs = Float64Array.of(0, 10, 20, 30);
 

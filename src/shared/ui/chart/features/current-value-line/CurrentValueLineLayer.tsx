@@ -24,6 +24,7 @@ import {
   LABEL_GAP,
   LABEL_PADDING_X,
   LABEL_PADDING_Y,
+  lastValueIndex,
   matchChartFont,
   scaleToRange,
   useChartGeometry,
@@ -80,7 +81,7 @@ export const CurrentValueLineLayer: ChartLayerComponent<
     const items = seriesShared.value;
     const item = items.find(candidate => candidate.id === seriesId) ?? items[0];
     const columns = item?.levels[0];
-    const last = columns ? columns.xs.length - 1 : -1;
+    const last = columns ? lastValueIndex(columns.ys) : -1;
 
     return columns && last >= 0
       ? { x: columns.xs[last], y: columns.ys[last] }

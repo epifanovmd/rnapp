@@ -16,6 +16,7 @@ import { DASH_PRESETS, LineDashType } from "../../core/utils/dash-pattern";
 import { selectSeries } from "../../core/utils/select-series";
 import { LineEndDot } from "./LineEndDot";
 import { LineSeriesPath } from "./LineSeriesPath";
+import type { LineGapStyle } from "./types";
 
 export interface LineLayerProps {
   /** Скрывает весь слой без размонтирования. */
@@ -48,6 +49,10 @@ export interface LineLayerProps {
   trendCompare?: TrendCompareMode;
   /** Цвета трендов. */
   trendColors?: Partial<TrendColorMap>;
+  /** Вести линию через разрывы (`y: null`), как будто их нет. По умолчанию `false`. */
+  connectGaps?: boolean;
+  /** Рисовать через разрывы прямые отрезки другого вида; без него — пусто. */
+  gapStyle?: LineGapStyle;
   /** Фильтр по id серии (undefined — все серии). */
   seriesId?: string;
 }
@@ -69,6 +74,8 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   colorByTrend = false,
   trendCompare = "previous",
   trendColors,
+  connectGaps = false,
+  gapStyle,
   seriesId,
 }) => {
   const { series, seriesShared } = useChartSeries();
@@ -99,6 +106,8 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
             seriesId={item.id}
             seriesShared={seriesShared}
             curve={curve}
+            connectGaps={connectGaps}
+            gapStyle={gapStyle}
             color={item.color}
             colorByTrend={colorByTrend}
             trendCompare={trendCompare}

@@ -1,12 +1,12 @@
 import type { SharedValue } from "react-native-reanimated";
 
-import type { ChartDatum, IChartSeries } from "../../core/types";
+import type { ChartPoint, IChartSeries } from "../../core/types";
 import type { SkFont } from "../../core/utils/label-style";
 import type { TooltipContent } from "./tooltip-content";
 
 export interface ActiveTooltipPoint {
   series: IChartSeries;
-  datum: ChartDatum;
+  datum: ChartPoint;
   /** Разрешённый цвет точки (собственный `series.color` либо встроенная палитра по кругу). */
   color: string;
   /** Каким пальцем выбрана точка: `"primary"` — первым, `"secondary"` — вторым (`Chart.twoFingerEnabled`). */

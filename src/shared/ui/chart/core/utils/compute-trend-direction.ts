@@ -1,3 +1,5 @@
+import { lastValueIndex } from "../data/point-value";
+
 export type TrendCompareMode = "first" | "previous" | "sma-3" | "sma-5";
 export type TrendDirection = "up" | "down" | "flat";
 export type TrendColorMap = Record<TrendDirection, string>;
@@ -8,13 +10,42 @@ const compareTwoValues = (last: number, base: number): TrendDirection => {
   return last > base ? "up" : last < base ? "down" : "flat";
 };
 
+/** Последние `count` значений, новые — первыми; разрывы пропускаются. */
+const lastValues = (ys: ArrayLike<number>, count: number): number[] => {
+  "worklet";
+
+  const values: number[] = [];
+
+  for (
+    let index = lastValueIndex(ys);
+    index >= 0 && values.length < count;
+    index--
+  ) {
+    if (!Number.isNaN(ys[index])) values.push(ys[index]);
+  }
+
+  return values;
+};
+
+const firstValue = (ys: ArrayLike<number>): number => {
+  "worklet";
+
+  let index = 0;
+
+  while (index < ys.length && Number.isNaN(ys[index])) index++;
+
+  return ys[index] ?? NaN;
+};
+
 const computeSmaTrend = (
   ys: ArrayLike<number>,
   window: number,
 ): TrendDirection | null => {
   "worklet";
 
-  if (ys.length < window * 2) {
+  const values = lastValues(ys, window * 2);
+
+  if (values.length < window * 2) {
     return null;
   }
 
@@ -22,8 +53,8 @@ const computeSmaTrend = (
   let previousSum = 0;
 
   for (let i = 0; i < window; i++) {
-    currentSum += ys[ys.length - 1 - i];
-    previousSum += ys[ys.length - 1 - window - i];
+    currentSum += values[i];
+    previousSum += values[window + i];
   }
 
   return compareTwoValues(currentSum / window, previousSum / window);
@@ -43,15 +74,17 @@ export const computeTrendDirection = (
 ): TrendDirection | null => {
   "worklet";
 
-  if (ys.length < 2) {
+  const [last, previous] = lastValues(ys, 2);
+
+  if (last === undefined || previous === undefined) {
     return null;
   }
 
   switch (compare) {
     case "first":
-      return compareTwoValues(ys[ys.length - 1], ys[0]);
+      return compareTwoValues(last, firstValue(ys));
     case "previous":
-      return compareTwoValues(ys[ys.length - 1], ys[ys.length - 2]);
+      return compareTwoValues(last, previous);
     case "sma-3":
       return computeSmaTrend(ys, 3);
     case "sma-5":

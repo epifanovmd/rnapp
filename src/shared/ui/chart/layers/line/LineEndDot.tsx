@@ -9,6 +9,7 @@ import {
 import type { LinearScale, SeriesColumns } from "../../core";
 import {
   isInScaleRange,
+  lastValueIndex,
   scaleToRange,
   TrendColorMap,
   TrendCompareMode,
@@ -64,7 +65,7 @@ export const LineEndDot: FC<LineEndDotProps> = ({
       candidate => candidate.id === seriesId,
     );
     const columns = item?.levels[0];
-    const last = columns ? columns.xs.length - 1 : -1;
+    const last = columns ? lastValueIndex(columns.ys) : -1;
 
     if (!columns || last < 0) {
       return null;

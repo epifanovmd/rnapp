@@ -34,6 +34,8 @@ export interface AreaLayerProps {
   trendCompare?: TrendCompareMode;
   /** Цвета трендов. */
   trendColors?: Partial<TrendColorMap>;
+  /** Вести область через разрывы (`y: null`). По умолчанию `false`. */
+  connectGaps?: boolean;
   /** Фильтр по id серии (undefined — все серии). */
   seriesId?: string;
 }
@@ -48,6 +50,7 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
   colorByTrend = false,
   trendCompare = "previous",
   trendColors,
+  connectGaps = false,
   seriesId,
 }) => {
   const { series, seriesShared } = useChartSeries();
@@ -80,6 +83,7 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
           seriesId={item.id}
           seriesShared={seriesShared}
           curve={curve}
+          connectGaps={connectGaps}
           baselineY={baselineY}
           color={item.color}
           colorByTrend={colorByTrend}

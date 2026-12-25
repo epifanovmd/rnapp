@@ -7,13 +7,16 @@ import type { ChartViewport } from "./viewport/useChartViewport";
 export interface ChartDatum {
   /** Значение по оси X (доменные координаты, не пиксели). */
   x: number;
-  /** Значение по оси Y (доменные координаты, не пиксели). */
-  y: number;
+  /** Значение по оси Y (доменные координаты, не пиксели); `null` — разрыв: данных нет. */
+  y: number | null;
   /** Текстовая подпись точки (даты, категории и т.п.) — используется форматтерами осей/тултипа/кроссхейра. */
   label?: string;
   /** Произвольные данные консьюмера, не используются самим движком. */
   meta?: unknown;
 }
+
+/** Точка со значением — такие попадают в тултип, подписи и `Chart.onChange`. */
+export type ChartPoint = ChartDatum & { y: number };
 
 export interface IChartSeries {
   /** Уникальный id серии (React key, используется `SeriesSelector`). */
@@ -80,8 +83,8 @@ export interface PixelPoint {
 /** Активная (ближайшая к касанию) точка одной серии — см. `Chart.onChange`. */
 export interface ActivePoint {
   series: IChartSeries;
-  /** Ближайшая точка данных. */
-  datum: ChartDatum;
+  /** Ближайшая точка данных; разрывы сюда не попадают. */
+  datum: ChartPoint;
 }
 
 export interface ChartProps {

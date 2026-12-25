@@ -103,7 +103,10 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
     const resolve = (index: number, x: number, y: number) => {
       const columns = seriesShared.value[0]?.levels[0];
 
-      return anchorToPoint && columns && index >= 0 && index < columns.xs.length
+      return anchorToPoint &&
+        columns &&
+        index >= 0 &&
+        !Number.isNaN(columns.ys[index] ?? NaN)
         ? {
             x: scaleToRange(xScale.value, columns.xs[index]),
             y: scaleToRange(yScale.value, columns.ys[index]),

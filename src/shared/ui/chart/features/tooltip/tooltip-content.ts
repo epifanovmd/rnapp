@@ -1,4 +1,5 @@
 import type { IChartSeries, SkFont } from "../../core";
+import { hasValue } from "../../core/data/point-value";
 import type { ActiveTooltipPoint } from "./types";
 
 export interface TooltipContentRow {
@@ -21,14 +22,13 @@ const collectPoints = (
 ): ActiveTooltipPoint[] =>
   index < 0
     ? []
-    : series
-        .filter(item => item.data[index] !== undefined)
-        .map(item => ({
-          series: item,
-          datum: item.data[index],
-          color: item.color,
-          touch,
-        }));
+    : series.flatMap(item => {
+        const datum = item.data[index];
+
+        return hasValue(datum)
+          ? [{ series: item, datum, color: item.color, touch }]
+          : [];
+      });
 
 export interface TooltipContentOptions {
   font: Pick<SkFont, "measureText">;

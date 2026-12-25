@@ -13,11 +13,17 @@ import {
   useSeriesPath,
   useTrendColor,
 } from "../../core";
+import { LineGapBridges } from "./LineGapBridges";
+import type { LineGapStyle } from "./types";
 
 export interface LineSeriesPathProps {
   seriesId: string;
   seriesShared: SharedValue<SeriesColumns[]>;
   curve: CurveType;
+  /** Вести линию через разрывы. */
+  connectGaps: boolean;
+  /** Вид отрезков через разрывы; без него они не рисуются. */
+  gapStyle?: LineGapStyle;
   color: string;
   /** Красить по тренду вместо `color`. */
   colorByTrend: boolean;
@@ -35,6 +41,8 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   seriesId,
   seriesShared,
   curve,
+  connectGaps,
+  gapStyle,
   color,
   colorByTrend,
   trendCompare,
@@ -45,7 +53,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   dashIntervals,
 }) => {
   const { xScale, yScale } = useChartGeometry();
-  const chunk = useSeriesPath(seriesId, curve);
+  const chunk = useSeriesPath(seriesId, { curve, connectGaps });
   const path = useDerivedValue(
     () =>
       chunk.value
@@ -64,15 +72,25 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   });
 
   return (
-    <Path
-      path={path}
-      style="stroke"
-      strokeWidth={strokeWidth}
-      strokeJoin={strokeJoin}
-      strokeCap={strokeCap}
-      color={lineColor}
-    >
-      {dashIntervals && <DashPathEffect intervals={dashIntervals} />}
-    </Path>
+    <>
+      {gapStyle && (
+        <LineGapBridges
+          chunk={chunk}
+          gapStyle={gapStyle}
+          color={lineColor}
+          strokeWidth={strokeWidth}
+        />
+      )}
+      <Path
+        path={path}
+        style="stroke"
+        strokeWidth={strokeWidth}
+        strokeJoin={strokeJoin}
+        strokeCap={strokeCap}
+        color={lineColor}
+      >
+        {dashIntervals && <DashPathEffect intervals={dashIntervals} />}
+      </Path>
+    </>
   );
 };

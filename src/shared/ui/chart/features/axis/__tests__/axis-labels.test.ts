@@ -1,10 +1,6 @@
 import { shapeGlyphs } from "../glyph-run";
 import { layoutAxisLabels } from "../layout-axis-labels";
 
-jest.mock("../../../core", () =>
-  jest.requireActual("../../../core/scale/linear-scale"),
-);
-
 const font = {
   getGlyphIDs: (text: string) => [...text].map(char => char.charCodeAt(0)),
   getGlyphWidths: (ids: number[]) => ids.map((_, index) => index + 5),

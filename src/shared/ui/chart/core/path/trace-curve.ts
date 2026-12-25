@@ -89,7 +89,8 @@ const traceMonotone = (sink: CurveSink, { xs, ys }: PointColumns): void => {
 
 /**
  * Линия через точки: отрезками или сглаженная монотонной кривой. Меньше
- * трёх точек — всегда отрезками.
+ * трёх точек — всегда отрезками; одиночная точка — отрезком нулевой длины,
+ * круглый конец линии рисует её точкой.
  */
 export const traceCurve = (
   sink: CurveSink,
@@ -103,6 +104,12 @@ export const traceCurve = (
   if (xs.length === 0) return;
 
   sink.moveTo(xs[0], ys[0]);
+
+  if (xs.length === 1) {
+    sink.lineTo(xs[0], ys[0]);
+
+    return;
+  }
 
   if (curve === "smooth" && xs.length > 2) {
     traceMonotone(sink, points);

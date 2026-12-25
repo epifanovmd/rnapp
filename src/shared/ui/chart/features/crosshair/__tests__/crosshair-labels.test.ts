@@ -1,10 +1,6 @@
 import type { IChartSeries } from "../../../core/types";
 import { buildCrosshairLabels } from "../crosshair-labels";
 
-jest.mock("../../../core", () =>
-  jest.requireActual("../../../core/utils/chip-label"),
-);
-
 const font = {
   measureText: (text: string) => ({
     x: 0,
@@ -44,6 +40,18 @@ describe("buildCrosshairLabels", () => {
 
     expect(x.text).toBe("1");
     expect(y.map(label => label.text)).toEqual(["2", ""]);
+  });
+
+  it("разрыв — подпись Y пустая, X остаётся", () => {
+    const gap: IChartSeries = { id: "g", color: "", data: [{ x: 7, y: null }] };
+    const { x, y } = buildCrosshairLabels([gap], [0], {
+      font,
+      formatX: String,
+      formatY: String,
+    });
+
+    expect(x.text).toBe("7");
+    expect(y[0].text).toBe("");
   });
 
   it("без форматтеров и без касания — пусто", () => {

@@ -1,18 +1,22 @@
 import { useCallback } from "react";
 import { DerivedValue, useDerivedValue } from "react-native-reanimated";
 
+import { hasValue } from "../data/point-value";
 import { useIndicesEffect } from "../interaction/useIndicesEffect";
 import type { ActivePoint, IChartSeries } from "../types";
 
-const collectActivePoints = (
+/** Точки серий по индексу; `null` — касания нет или везде разрыв. */
+export const collectActivePoints = (
   series: IChartSeries[],
   index: number,
 ): ActivePoint[] | null => {
   if (index < 0) return null;
 
-  const points = series
-    .filter(item => item.data[index] !== undefined)
-    .map(item => ({ series: item, datum: item.data[index] }));
+  const points = series.flatMap(item => {
+    const datum = item.data[index];
+
+    return hasValue(datum) ? [{ series: item, datum }] : [];
+  });
 
   return points.length > 0 ? points : null;
 };

@@ -1,13 +1,16 @@
 import { DerivedValue, useDerivedValue } from "react-native-reanimated";
 
 import { useChartSeries } from "../context";
-import { buildChunkPath, ChunkPath } from "../path/build-path";
+import {
+  buildChunkPath,
+  ChunkPath,
+  ChunkPathOptions,
+} from "../path/build-path";
 import {
   decodePathChunk,
   encodePathChunk,
   resolvePathChunk,
 } from "../path/path-chunk";
-import type { CurveType } from "../path/trace-curve";
 
 /**
  * Путь серии вокруг видимого окна в долях участка. Пересобирается, только
@@ -16,7 +19,7 @@ import type { CurveType } from "../path/trace-curve";
  */
 export const useSeriesPath = (
   seriesId: string,
-  curve: CurveType,
+  { curve, connectGaps }: ChunkPathOptions,
 ): DerivedValue<ChunkPath | null> => {
   const { seriesShared, slices } = useChartSeries();
 
@@ -40,7 +43,7 @@ export const useSeriesPath = (
     const columns = chunk && levels?.[chunk.level];
 
     return chunk && columns
-      ? buildChunkPath(columns, chunk.from, chunk.to, curve)
+      ? buildChunkPath(columns, chunk, { curve, connectGaps })
       : null;
-  }, [chunkKey, seriesShared, seriesId, curve]);
+  }, [chunkKey, seriesShared, seriesId, curve, connectGaps]);
 };

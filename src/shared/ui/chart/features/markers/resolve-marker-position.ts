@@ -32,7 +32,7 @@ export const resolveMarkerPosition = (
   const { xs, ys } = target.levels[0];
   const index = nearestIndexX(xs, anchor.x);
 
-  return index < 0
+  return index < 0 || Number.isNaN(ys[index])
     ? null
     : {
         x: scaleToRange(xScale, xs[index]),

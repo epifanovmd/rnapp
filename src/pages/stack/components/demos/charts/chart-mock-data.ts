@@ -118,7 +118,7 @@ export const createInitialLivePriceData = (): ChartDatum[] => {
 
 export const nextLivePriceData = (data: ChartDatum[]): ChartDatum[] => {
   const last = data[data.length - 1];
-  const price = Math.max(1, last.y + (Math.random() - 0.5) * 2);
+  const price = Math.max(1, (last.y ?? 0) + (Math.random() - 0.5) * 2);
   const next: ChartDatum = {
     x: last.x + 1,
     y: Math.round(price * 100) / 100,
@@ -191,3 +191,27 @@ export const createRandomWalk = (
 
   return data;
 };
+
+const SENSOR_STEP = 10 * 60_000;
+/** Пропуски связи датчика: `[с, по)` в номерах замеров; у 100 соседи пусты — одиночный замер. */
+const SENSOR_GAPS = [
+  [30, 44],
+  [96, 100],
+  [101, 108],
+  [125, 126],
+];
+
+/** Сутки температуры раз в 10 минут с пропусками. */
+export const createSensorSeries = (color: string): IChartSeries => ({
+  id: "sensor",
+  label: "Температура",
+  color,
+  data: range(144).map((i): ChartDatum => ({
+    x: START_DATE + i * SENSOR_STEP,
+    y: SENSOR_GAPS.some(([from, to]) => i >= from && i < to)
+      ? null
+      : Math.round(
+          (21 - Math.cos((i / 144) * Math.PI * 2) * 4 + Math.sin(i / 3)) * 10,
+        ) / 10,
+  })),
+});

@@ -1,10 +1,10 @@
 import React, { FC, useCallback, useMemo, useState } from "react";
-import { LayoutChangeEvent, View } from "react-native";
+import { LayoutChangeEvent } from "react-native";
 import {
   useCompetingGestures,
   useSimultaneousGestures,
 } from "react-native-gesture-handler";
-import { useAnimatedReaction } from "react-native-reanimated";
+import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ChartCanvas } from "./ChartCanvas";
@@ -19,6 +19,7 @@ import {
 } from "./types";
 import { resolvePlotRect } from "./utils/plot-rect";
 import { useChartViewport } from "./viewport/useChartViewport";
+import { OffscreenFreeze } from "./visibility";
 
 const DEFAULT_PADDING: ChartPadding = {
   top: 36,
@@ -114,6 +115,8 @@ export const Chart: FC<ChartProps> = ({
 
   const plot = useMemo(() => resolvePlotRect(dimensions), [dimensions]);
 
+  const navigating = useSharedValue(false);
+
   const interaction = useChartInteraction(dimensions, {
     enabled: interactive,
     minDistance: panActivationDistance,
@@ -121,6 +124,7 @@ export const Chart: FC<ChartProps> = ({
     failOffsetY: panFailOffsetY,
     twoFingerEnabled,
     activateAfterLongPress: zoomEnabled ? zoom.inspectDelay : 0,
+    navigating,
   });
 
   const navigation = useViewportGestures(viewport, {
@@ -128,6 +132,8 @@ export const Chart: FC<ChartProps> = ({
     zoom,
     plot,
     xReverse: xReverse ?? false,
+    inspecting: interaction.isActive,
+    navigating,
     activeOffsetX: panActiveOffsetX,
     failOffsetY: panFailOffsetY,
   });
@@ -192,7 +198,7 @@ export const Chart: FC<ChartProps> = ({
   const ready = dimensions.width > 0 && dimensions.height > 0;
 
   return (
-    <View style={{ width: widthProp, height }} onLayout={onLayout}>
+    <OffscreenFreeze style={{ width: widthProp, height }} onLayout={onLayout}>
       {ready && (
         <ChartProvider
           series={series}
@@ -213,6 +219,6 @@ export const Chart: FC<ChartProps> = ({
           <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
         </ChartProvider>
       )}
-    </View>
+    </OffscreenFreeze>
   );
 };

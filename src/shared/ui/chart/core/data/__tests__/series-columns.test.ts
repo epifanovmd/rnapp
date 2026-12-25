@@ -21,6 +21,17 @@ describe("packPoints", () => {
     expect(extent).toEqual({ xMin: 10, xMax: 30, yMin: -3, yMax: 8 });
   });
 
+  it("разрыв — NaN, экстент его не видит", () => {
+    const { columns, extent } = packPoints([
+      { x: 0, y: null },
+      { x: 1, y: 5 },
+      { x: 2, y: null },
+    ]);
+
+    expect([...columns.ys]).toEqual([NaN, 5, NaN]);
+    expect(extent).toEqual({ xMin: 0, xMax: 2, yMin: 5, yMax: 5 });
+  });
+
   it("без точек — пустой экстент", () => {
     expect(packPoints([]).extent).toEqual(EMPTY_EXTENT);
   });

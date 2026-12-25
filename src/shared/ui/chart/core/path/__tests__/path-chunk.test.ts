@@ -112,7 +112,8 @@ describe("normalizeChunk + chunkMatrix", () => {
     const { points, frame } = normalizeChunk(columns, 5, 45);
 
     expect(points.xs[0]).toBe(0);
-    expect(frame.lastU).toBe(1);
+    expect(points.xs[40]).toBe(1);
+    expect(frame.x0).toBe(columns.xs[5]);
     for (const value of [...points.xs, ...points.ys]) {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);
@@ -129,7 +130,6 @@ describe("normalizeChunk + chunkMatrix", () => {
     expect(normalizeChunk(flat, 1, 1).frame).toMatchObject({
       width: 1,
       height: 1,
-      lastU: 0,
     });
   });
 });

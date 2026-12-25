@@ -8,8 +8,6 @@ export interface ChunkFrame {
   y0: number;
   width: number;
   height: number;
-  /** `u` последней точки: 1, а для участка из одной точки — 0. */
-  lastU: number;
 }
 
 /** Меньше этого шаг границ участка не дробится, точек. */
@@ -84,6 +82,7 @@ export const normalizeChunk = (
   }
 
   const x0 = xs[from];
+  // Участок целиком из разрыва — точек со значением нет.
   const y0 = min <= max ? min : 0;
   const width = xs[to] - x0 || 1;
   const height = max > min ? max - min : 1;
@@ -95,7 +94,7 @@ export const normalizeChunk = (
 
   return {
     points: { xs: us, ys: vs },
-    frame: { x0, y0, width, height, lastU: us[count - 1] },
+    frame: { x0, y0, width, height },
   };
 };
 

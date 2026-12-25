@@ -6,7 +6,7 @@ import {
   TouchData,
   usePanGesture,
 } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import { SharedValue, useSharedValue } from "react-native-reanimated";
 
 import type { ChartDimensions } from "../types";
 
@@ -23,6 +23,8 @@ export interface ChartInteractionOptions {
    * после удержания (палец, сдвинутый раньше, отдаёт жест прокрутке окна).
    */
   activateAfterLongPress?: number;
+  /** Окно ведут пальцем — удержание перекрестие не включает. */
+  navigating: SharedValue<boolean>;
 }
 
 export type ChartGesture = ReturnType<typeof usePanGesture>;
@@ -42,7 +44,7 @@ const NO_TOUCH = -1;
 /** Хук жестов графика: pan, multi-touch, позиции касаний. */
 export const useChartInteraction = (
   dimensions: ChartDimensions,
-  options: ChartInteractionOptions = {},
+  options: ChartInteractionOptions,
 ): ChartInteraction => {
   const {
     enabled = true,
@@ -51,6 +53,7 @@ export const useChartInteraction = (
     failOffsetY,
     twoFingerEnabled = false,
     activateAfterLongPress = 0,
+    navigating,
   } = options;
   const longPress = activateAfterLongPress > 0;
 
@@ -247,13 +250,16 @@ export const useChartInteraction = (
   const onActivate = useCallback(() => {
     "worklet";
 
-    if (!longPress) return;
+    // Прокрутка началась на миг раньше: движения сюда уже не дойдут, и
+    // перекрестие застыло бы в точке касания.
+    if (!longPress || navigating.value) return;
 
     armed.value = true;
     isActive.value = primaryTouchId.value !== NO_TOUCH;
     isSecondActive.value = secondaryTouchId.value !== NO_TOUCH;
   }, [
     longPress,
+    navigating,
     armed,
     isActive,
     isSecondActive,
