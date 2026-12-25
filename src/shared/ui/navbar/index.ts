@@ -1,5 +1,6 @@
 export * from "./bar-appearance";
 export * from "./HiddenBar";
+export type { IImageBarScrimOptions, TImageBarScrim } from "./image-bar-scrim";
 export * from "./ImageBar";
 export * from "./Navbar";
 export * from "./navbar-bar";

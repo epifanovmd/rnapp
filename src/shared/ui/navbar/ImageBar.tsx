@@ -9,7 +9,6 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { CompoundRootProps, createCompound, slot } from "../../lib/slots";
 import { Image } from "../image";
@@ -19,6 +18,8 @@ import {
   IBarAppearanceProps,
   resolveBarBackground,
 } from "./bar-appearance";
+import { TImageBarScrim } from "./image-bar-scrim";
+import { ImageBarScrim } from "./ImageBarScrim";
 import { useNavbar } from "./navbar-bar";
 
 /** Скругление нижних углов по умолчанию, px. */
@@ -33,9 +34,10 @@ export interface IImageBarProps extends ViewProps, IBarAppearanceProps {
   activeScrollOpacity?: number;
   /**
    * Затемнение сверху под заголовком и кнопками: белый контент читается на
-   * любом фото и в свёрнутой шапке. По умолчанию `true`.
+   * любом фото и в свёрнутой шапке. По умолчанию `true`; `false` — выключить,
+   * объект — свои цвет и плотность.
    */
-  scrim?: boolean;
+  scrim?: TImageBarScrim;
 }
 
 const imageBarSlots = {
@@ -120,40 +122,7 @@ const ImageBarRoot = ({
               style: StyleSheet.absoluteFill,
             },
           })}
-          {scrim && (
-            <Svg style={StyleSheet.absoluteFill} pointerEvents={"none"}>
-              <Defs>
-                <LinearGradient
-                  id={"imageBarScrim"}
-                  x1={"0"}
-                  y1={"0"}
-                  x2={"0"}
-                  y2={"1"}
-                >
-                  <Stop
-                    offset={"0"}
-                    stopColor={colors.black}
-                    stopOpacity={0.6}
-                  />
-                  <Stop
-                    offset={"0.5"}
-                    stopColor={colors.black}
-                    stopOpacity={0.35}
-                  />
-                  <Stop
-                    offset={"1"}
-                    stopColor={colors.black}
-                    stopOpacity={0.2}
-                  />
-                </LinearGradient>
-              </Defs>
-              <Rect
-                width={"100%"}
-                height={"100%"}
-                fill={"url(#imageBarScrim)"}
-              />
-            </Svg>
-          )}
+          {scrim && <ImageBarScrim {...(scrim === true ? undefined : scrim)} />}
         </Animated.View>
       )}
       <BarSurfaceContext.Provider value={true}>
