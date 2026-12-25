@@ -34,6 +34,7 @@ export const usePaged = <
       new PagedHolder<TItem, TArgs, TError>({
         queryFn,
         keyExtractor: options.keyExtractor,
+        structuralSharing: options.structuralSharing,
         pageSize: options.pageSize,
         initialPage: options.initialPage,
       }),

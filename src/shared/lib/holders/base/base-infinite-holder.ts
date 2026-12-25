@@ -7,6 +7,7 @@ import {
   type IApiResponse,
   type IHolderError,
   type IHolderResult,
+  type IListHolderOptions,
   type ItemKey,
   type RequestStatus,
 } from "../holder.types";
@@ -76,9 +77,9 @@ export abstract class BaseInfiniteHolder<
   /** Аргументы показанного списка: к ним возвращает отмена; `null` — ещё не грузили. */
   private _settledParams: { args: TArgs | undefined } | null = null;
 
-  constructor(keyExtractor?: (item: TItem) => ItemKey) {
-    super(keyExtractor);
-    this._journal = new ChangeJournal(keyExtractor, isEqual);
+  constructor(options: IListHolderOptions<TItem> = {}) {
+    super(options);
+    this._journal = new ChangeJournal(options.keyExtractor, isEqual);
     this._older = this._addDirection();
 
     makeObservable<this, "_args">(this, {

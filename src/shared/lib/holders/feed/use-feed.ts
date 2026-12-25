@@ -31,6 +31,7 @@ export const useFeed = <
       new FeedHolder<TItem, TArgs, TError>({
         queryFn,
         keyExtractor: options.keyExtractor,
+        structuralSharing: options.structuralSharing,
         pageSize: options.pageSize,
       }),
   );

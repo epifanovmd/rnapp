@@ -2,11 +2,13 @@ import { action, computed, makeObservable, observable } from "mobx";
 
 import {
   type IHolderError,
+  type IListHolderOptions,
   type ItemKey,
   type ItemMatcher,
 } from "../holder.types";
 import { BaseHolder } from "./base-holder";
 import { type ItemChange } from "./item-changes";
+import { shareItems } from "./structural-sharing";
 
 /** Новый элемент или функция от прежнего. */
 export type ItemUpdate<TItem> = TItem | ((item: TItem) => TItem);
@@ -28,9 +30,12 @@ export abstract class BaseListHolder<
 
   protected readonly _keyExtractor?: (item: TItem) => ItemKey;
 
-  constructor(keyExtractor?: (item: TItem) => ItemKey) {
+  private readonly _structuralSharing: boolean;
+
+  constructor(options: IListHolderOptions<TItem> = {}) {
     super();
-    this._keyExtractor = keyExtractor;
+    this._keyExtractor = options.keyExtractor;
+    this._structuralSharing = options.structuralSharing ?? true;
 
     makeObservable<this, "_indexByKey" | "_writeLocal">(this, {
       items: observable.ref,
@@ -158,8 +163,10 @@ export abstract class BaseListHolder<
   protected _writeLocal(items: TItem[], delta: number) {
     const prev = this.items;
 
-    this.items = items;
+    this._applyItems(items);
     if (delta !== 0) this._onCountChanged(delta);
+    // Изменение — и то, что не меняет показанного: ответ идущего запроса мог
+    // быть собран до него и вернул бы прежние данные.
     this._onLocalChange(prev, items);
   }
 
@@ -175,7 +182,14 @@ export abstract class BaseListHolder<
   /** Число элементов изменилось локально (не загрузкой). */
   protected _onCountChanged(_delta: number) {}
 
-  /** Запись данных не локальной правкой (загрузка, ручная запись, сброс). */
+  /** Запись данных (ответ, правка) с сохранением ссылок на неизменившиеся. */
+  protected _applyItems(items: TItem[]) {
+    this.items = this._structuralSharing
+      ? shareItems(this.items, items, this._keyExtractor)
+      : items;
+  }
+
+  /** Запись списка как есть (сброс, восстановление, перенос журнала). */
   protected _replaceItems(items: TItem[]) {
     this.items = items;
   }

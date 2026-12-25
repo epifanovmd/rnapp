@@ -5,7 +5,7 @@ import {
   type CursorQueryFn,
   type ICursorPage,
   type IHolderError,
-  type ItemKey,
+  type IListHolderOptions,
 } from "../holder.types";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -14,10 +14,8 @@ export interface IFeedHolderOptions<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
-> {
+> extends IListHolderOptions<TItem> {
   queryFn?: CursorQueryFn<TItem, TArgs, TError>;
-  /** Ключ элемента: дозагрузка и события не дублируют показанные. */
-  keyExtractor?: (item: TItem) => ItemKey;
   pageSize?: number;
 }
 
@@ -36,7 +34,7 @@ export class FeedHolder<
   private _cursor: string | null = null;
 
   constructor(options?: IFeedHolderOptions<TItem, TArgs, TError>) {
-    super(options?.keyExtractor);
+    super(options);
     this._queryFn = options?.queryFn;
     this.pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
 
@@ -64,7 +62,7 @@ export class FeedHolder<
   protected _applyFirst(page: ICursorPage<TItem> | null) {
     const items = page?.items ?? [];
 
-    this._replaceItems(items);
+    this._applyItems(items);
     this._cursor = page?.nextCursor ?? null;
 
     return items;

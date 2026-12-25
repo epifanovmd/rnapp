@@ -31,6 +31,7 @@ export const useInfinite = <
       new InfiniteHolder<TItem, TArgs, TError>({
         queryFn,
         keyExtractor: options.keyExtractor,
+        structuralSharing: options.structuralSharing,
         pageSize: options.pageSize,
       }),
   );

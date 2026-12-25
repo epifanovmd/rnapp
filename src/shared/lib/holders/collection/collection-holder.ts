@@ -8,8 +8,8 @@ import {
   type IApiResponse,
   type IHolderError,
   type IHolderResult,
+  type IListHolderOptions,
   type IRequestContext,
-  type ItemKey,
   type QueryFn,
 } from "../holder.types";
 
@@ -17,10 +17,8 @@ export interface ICollectionHolderOptions<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
-> {
+> extends IListHolderOptions<TItem> {
   queryFn?: QueryFn<TItem[], TArgs, TError>;
-  /** Ключ элемента: поиск, обновление и удаление по ключу. */
-  keyExtractor?: (item: TItem) => ItemKey;
 }
 
 const identity = <T>(value: T): T => value;
@@ -37,7 +35,7 @@ export class CollectionHolder<
   private _settledParams: { args: TArgs | undefined } | null = null;
 
   constructor(options?: ICollectionHolderOptions<TItem, TArgs, TError>) {
-    super(options?.keyExtractor);
+    super(options);
     this._queryFn = options?.queryFn;
 
     makeObservable<this, "_args">(this, {
@@ -106,7 +104,7 @@ export class CollectionHolder<
 
   /** Список для текущих аргументов: ошибка запроса с ними его не стирает. */
   setItems(items: TItem[]) {
-    this._replaceItems(items);
+    this._applyItems(items);
     this._settledParams = { args: this._args };
     this._commit(HolderStatus.Success);
   }
@@ -162,7 +160,7 @@ export class CollectionHolder<
 
         this.setItems(items);
 
-        return items;
+        return this.items;
       },
     });
   }

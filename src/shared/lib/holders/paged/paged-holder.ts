@@ -6,7 +6,7 @@ import {
   HolderStatus,
   type IHolderError,
   type IHolderResult,
-  type ItemKey,
+  type IListHolderOptions,
   type ITotalPage,
   type PagedQueryFn,
 } from "../holder.types";
@@ -17,9 +17,8 @@ export interface IPagedHolderOptions<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
-> {
+> extends IListHolderOptions<TItem> {
   queryFn?: PagedQueryFn<TItem, TArgs, TError>;
-  keyExtractor?: (item: TItem) => ItemKey;
   pageSize?: number;
   /** Страница первой загрузки (например, из URL). */
   initialPage?: number;
@@ -64,7 +63,7 @@ export class PagedHolder<
   };
 
   constructor(options?: IPagedHolderOptions<TItem, TArgs, TError>) {
-    super(options?.keyExtractor);
+    super(options);
     this._queryFn = options?.queryFn;
     this.page = Math.max(1, options?.initialPage ?? 1);
     this.pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
@@ -167,7 +166,7 @@ export class PagedHolder<
 
   /** Страница для текущих параметров: отмена идущего перехода её не заменит. */
   setItems(items: TItem[], totalCount: number) {
-    this._replaceItems(items);
+    this._applyItems(items);
     this.totalCount = totalCount;
     this._settledPaging = this._pagingState();
     this._commit(HolderStatus.Success);
@@ -264,7 +263,7 @@ export class PagedHolder<
 
           this.setItems(items, totalCount);
 
-          return items;
+          return this.items;
         },
       },
     );

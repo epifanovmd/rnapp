@@ -27,6 +27,7 @@ export const useCursor = <TItem, TError extends IHolderError = IHolderError>(
       new CursorHolder<TItem, TError>({
         queryFn,
         keyExtractor: options.keyExtractor,
+        structuralSharing: options.structuralSharing,
         sort: options.sort,
         limit: options.limit,
         pageLimit: options.pageLimit,

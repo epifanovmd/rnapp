@@ -34,6 +34,7 @@ export const useEntity = <
       new EntityHolder<TData, TArgs, TError>({
         queryFn,
         initialData: options.initialData,
+        structuralSharing: options.structuralSharing,
       }),
   );
 

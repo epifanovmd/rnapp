@@ -138,6 +138,21 @@ export type CursorQueryFn<
 /** Ключ элемента списка. */
 export type ItemKey = string | number;
 
+export interface IStructuralSharingOptions {
+  /**
+   * Сохранять ссылки на данные, не изменившиеся по содержимому: повторный
+   * ответ с теми же данными не перерисовывает экран. `false` — не сравнивать
+   * (очень большие данные). По умолчанию `true`.
+   */
+  structuralSharing?: boolean;
+}
+
+/** Общие опции холдеров-списков. */
+export interface IListHolderOptions<TItem> extends IStructuralSharingOptions {
+  /** Ключ элемента: поиск, обновление и удаление по ключу, списки без дублей. */
+  keyExtractor?: (item: TItem) => ItemKey;
+}
+
 /** Элемент по ключу или по условию. */
 export type ItemMatcher<TItem> = ItemKey | ((item: TItem) => boolean);
 

@@ -33,6 +33,7 @@ export const usePolling = <
       new PollingHolder<TData, TArgs, TError>({
         queryFn,
         initialData: options.initialData,
+        structuralSharing: options.structuralSharing,
         interval: options.interval,
         activity: options.activity,
       }),

@@ -2,12 +2,14 @@ import { isEqual } from "lodash";
 import { action, computed, makeObservable, observable } from "mobx";
 
 import { BaseHolder } from "../base/base-holder";
+import { shareValue } from "../base/structural-sharing";
 import {
   HolderStatus,
   type IApiResponse,
   type IHolderError,
   type IHolderResult,
   type IRequestContext,
+  type IStructuralSharingOptions,
   type QueryFn,
 } from "../holder.types";
 
@@ -15,7 +17,7 @@ export interface IEntityHolderOptions<
   TData,
   TArgs = void,
   TError extends IHolderError = IHolderError,
-> {
+> extends IStructuralSharingOptions {
   queryFn?: QueryFn<TData, TArgs, TError>;
   /** Данные до первой загрузки; статус сразу `Success`. */
   initialData?: TData;
@@ -35,6 +37,7 @@ export class EntityHolder<
   data: TData | null = null;
 
   private readonly _queryFn?: QueryFn<TData, TArgs, TError>;
+  private readonly _structuralSharing: boolean;
   private _args: TArgs | undefined = undefined;
   /** Аргументы показанных данных: к ним возвращает отмена; `null` — ещё не грузили. */
   private _settledParams: { args: TArgs | undefined } | null = null;
@@ -42,6 +45,7 @@ export class EntityHolder<
   constructor(options?: IEntityHolderOptions<TData, TArgs, TError>) {
     super();
     this._queryFn = options?.queryFn;
+    this._structuralSharing = options?.structuralSharing ?? true;
 
     makeObservable<this, "_args">(this, {
       data: observable.ref,
@@ -100,7 +104,7 @@ export class EntityHolder<
 
   /** Данные для текущих аргументов: ошибка запроса с ними данные не стирает. */
   setData(data: TData) {
-    this.data = data;
+    this._write(data);
     this._settledParams = { args: this._args };
     this._commit(HolderStatus.Success);
   }
@@ -110,7 +114,7 @@ export class EntityHolder<
    * к аргументам не меняются; без данных — ничего.
    */
   updateData(updater: (data: TData) => TData) {
-    if (this.data !== null) this.data = updater(this.data);
+    if (this.data !== null) this._write(updater(this.data));
   }
 
   /** Сброс в исходное состояние; идущий запрос отменяется. */
@@ -136,6 +140,11 @@ export class EntityHolder<
    */
   private _shownArgs(): TArgs | undefined {
     return this._settledParams ? this._settledParams.args : this._args;
+  }
+
+  /** Запись данных; равные прежним по содержимому сохраняют ссылку. */
+  private _write(data: TData | null) {
+    this.data = this._structuralSharing ? shareValue(this.data, data) : data;
   }
 
   private _query(args: TArgs, context: IRequestContext) {
@@ -176,10 +185,10 @@ export class EntityHolder<
         this._commit(HolderStatus.Error, error);
       },
       onSuccess: data => {
-        this.data = data;
+        this._write(data);
         this._commit(HolderStatus.Success);
 
-        return data;
+        return this.data;
       },
     });
   }

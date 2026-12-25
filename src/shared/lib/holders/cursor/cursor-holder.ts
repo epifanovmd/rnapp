@@ -7,6 +7,7 @@ import {
   type HolderError,
   type IHolderError,
   type IHolderResult,
+  type IStructuralSharingOptions,
   type RequestStatus,
 } from "../holder.types";
 import {
@@ -22,7 +23,7 @@ const DEFAULT_PAGE_LIMIT = 30;
 export interface ICursorHolderOptions<
   TItem,
   TError extends IHolderError = IHolderError,
-> {
+> extends IStructuralSharingOptions {
   queryFn?: CursorWindowQueryFn<TItem, TError>;
   /** Ключ элемента — он же курсор запросов `before` / `after` / `around`. */
   keyExtractor: (item: TItem) => string;
@@ -66,7 +67,7 @@ export class CursorHolder<
   private readonly _newer = this._addDirection();
 
   constructor(options: ICursorHolderOptions<TItem, TError>) {
-    super(options.keyExtractor);
+    super(options);
     this._queryFn = options.queryFn;
     this._keyOf = options.keyExtractor;
     this._sort = options.sort;
@@ -158,7 +159,7 @@ export class CursorHolder<
         // Без опорного ключа (окно опустело) ответ — окно целиком.
         if (cursor === null) this._hasMore = page?.hasMore ?? false;
         // Окно дошло до начала — события периода подгрузки лягут поверх.
-        this._replaceItems(this._merge(this.items, items));
+        this._applyItems(this._merge(this.items, items));
 
         return items;
       },
@@ -219,7 +220,7 @@ export class CursorHolder<
   setItems(key: string, items: TItem[], hasMore: boolean, hasNewer: boolean) {
     this._writeManual(key, () => {
       this._windowKey = key;
-      this._replaceItems(this._merge([], items));
+      this._applyItems(this._merge([], items));
       this._hasMore = hasMore;
       this.hasNewer = hasNewer;
     });
@@ -260,7 +261,7 @@ export class CursorHolder<
   protected _applyFirst(page: ICursorWindow<TItem> | null, key: string) {
     const items = this._merge([], page?.items ?? []);
 
-    this._replaceItems(items);
+    this._applyItems(items);
     this._hasMore = page?.hasMore ?? false;
     this.hasNewer = page?.hasNewer ?? false;
     this._windowKey = key;
@@ -271,7 +272,7 @@ export class CursorHolder<
   protected _applyNext(page: ICursorWindow<TItem> | null) {
     const items = page?.items ?? [];
 
-    this._replaceItems(this._merge(this.items, items));
+    this._applyItems(this._merge(this.items, items));
     this._hasMore = page?.hasMore ?? false;
     // Без опорного ключа (окно опустело) ответ — окно целиком.
     if (this._olderCursor === null) this.hasNewer = page?.hasNewer ?? false;

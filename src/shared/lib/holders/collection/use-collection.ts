@@ -34,6 +34,7 @@ export const useCollection = <
       new CollectionHolder<TItem, TArgs, TError>({
         queryFn,
         keyExtractor: options.keyExtractor,
+        structuralSharing: options.structuralSharing,
       }),
   );
 

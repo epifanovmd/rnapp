@@ -3,8 +3,8 @@ import { computed, makeObservable, observable } from "mobx";
 import { BaseInfiniteHolder } from "../base/base-infinite-holder";
 import {
   type IHolderError,
+  type IListHolderOptions,
   type IOffsetPage,
-  type ItemKey,
   type OffsetQueryFn,
 } from "../holder.types";
 
@@ -14,10 +14,8 @@ export interface IInfiniteHolderOptions<
   TItem,
   TArgs = void,
   TError extends IHolderError = IHolderError,
-> {
+> extends IListHolderOptions<TItem> {
   queryFn?: OffsetQueryFn<TItem, TArgs, TError>;
-  /** Ключ элемента: дозагрузка не дублирует уже показанные. */
-  keyExtractor?: (item: TItem) => ItemKey;
   pageSize?: number;
 }
 
@@ -37,7 +35,7 @@ export class InfiniteHolder<
   private _hasMore = false;
 
   constructor(options?: IInfiniteHolderOptions<TItem, TArgs, TError>) {
-    super(options?.keyExtractor);
+    super(options);
     this._queryFn = options?.queryFn;
     this.pageSize = options?.pageSize ?? DEFAULT_PAGE_SIZE;
 
@@ -65,7 +63,7 @@ export class InfiniteHolder<
   protected _applyFirst(page: IOffsetPage<TItem> | null) {
     const items = page?.items ?? [];
 
-    this._replaceItems(items);
+    this._applyItems(items);
     this._offset = items.length;
     this._updateHasMore(page);
 
