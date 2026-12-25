@@ -18,6 +18,7 @@ import {
   IBarAppearanceProps,
   resolveBarBackground,
 } from "./bar-appearance";
+import { IMAGE_BAR_MAX_STRETCH, imageBarFrame } from "./image-bar-geometry";
 import { TImageBarScrim } from "./image-bar-scrim";
 import { ImageBarScrim } from "./ImageBarScrim";
 import { useNavbar } from "./navbar-bar";
@@ -83,10 +84,35 @@ const ImageBarRoot = ({
     [1, 1, activeScrollOpacity],
   );
 
-  const animatedStyles = useAnimatedStyle(() => ({
-    height: imageHeight.value,
-    opacity: imageOpacity.value,
-  }));
+  // Высота слоёв постоянна, шапка меняется трансформами — без перераскладки
+  // и перерисовки картинки с затемнением на каждом кадре скролла.
+  const clipStyle = useAnimatedStyle(
+    () => ({
+      opacity: imageOpacity.value,
+      transform: [
+        { translateY: imageBarFrame(imageHeight.value, height).clipShift },
+      ],
+    }),
+    [height, imageHeight, imageOpacity],
+  );
+  const imageStyle = useAnimatedStyle(() => {
+    const { contentShift, imageScale } = imageBarFrame(
+      imageHeight.value,
+      height,
+    );
+
+    return { transform: [{ translateY: contentShift }, { scale: imageScale }] };
+  }, [height, imageHeight]);
+  const scrimStyle = useAnimatedStyle(() => {
+    const { contentShift, scrimScale } = imageBarFrame(
+      imageHeight.value,
+      height,
+    );
+
+    return {
+      transform: [{ translateY: contentShift }, { scaleY: scrimScale }],
+    };
+  }, [height, imageHeight]);
 
   const backgroundColor = resolveBarBackground(background, colors);
   const radiusStyle = bottomRadiusStyle(bottomRadius);
@@ -107,22 +133,30 @@ const ImageBarRoot = ({
       {...rest}
     >
       {(!!uri || image.present) && (
-        // высота/прозрачность анимируются обёрткой — Image остаётся простым
         <Animated.View
           style={[
-            StyleSheet.absoluteFill,
-            SS.image,
+            SS.clip,
+            { height: height * IMAGE_BAR_MAX_STRETCH },
             radiusStyle,
-            animatedStyles,
+            clipStyle,
           ]}
         >
-          {image.render({
-            defaults: {
-              url: uri,
-              style: StyleSheet.absoluteFill,
-            },
-          })}
-          {scrim && <ImageBarScrim {...(scrim === true ? undefined : scrim)} />}
+          <Animated.View style={[SS.layer, { height }, imageStyle]}>
+            {image.render({
+              defaults: {
+                url: uri,
+                style: StyleSheet.absoluteFill,
+              },
+            })}
+          </Animated.View>
+          {scrim && (
+            <Animated.View
+              pointerEvents={"none"}
+              style={[SS.layer, { height }, scrimStyle]}
+            >
+              <ImageBarScrim {...(scrim === true ? undefined : scrim)} />
+            </Animated.View>
+          )}
         </Animated.View>
       )}
       <BarSurfaceContext.Provider value={true}>
@@ -143,7 +177,17 @@ const SS = StyleSheet.create({
     bottom: "auto",
     zIndex: 1,
   },
-  image: {
+  clip: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     overflow: "hidden",
+  },
+  layer: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
   },
 });
