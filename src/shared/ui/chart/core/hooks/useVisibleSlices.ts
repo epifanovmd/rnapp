@@ -6,6 +6,7 @@ import {
 
 import type { SeriesColumns } from "../data/series-columns";
 import { sliceExtent, VisibleSlice, visibleSlice } from "../lod/lod";
+import type { ChartYAxisId } from "../types";
 import type { ViewRange } from "../viewport/viewport-math";
 
 export interface SeriesSlice {
@@ -16,8 +17,8 @@ export interface SeriesSlice {
 
 export interface VisibleSlices {
   items: SeriesSlice[];
-  /** Min/max Y видимых точек всех серий; `null` — точек нет. */
-  extent: [number, number] | null;
+  /** Min/max Y видимых точек по осям; `null` — точек нет. */
+  extents: Record<ChartYAxisId, [number, number] | null>;
 }
 
 /**
@@ -32,10 +33,9 @@ export const useVisibleSlices = (
   useDerivedValue(() => {
     const { start, end } = view.value;
     const items: SeriesSlice[] = [];
-    let min = Infinity;
-    let max = -Infinity;
+    const extents: VisibleSlices["extents"] = { left: null, right: null };
 
-    for (const { id, levels } of seriesShared.value) {
+    for (const { id, yAxis, levels } of seriesShared.value) {
       const slice = visibleSlice(levels, start, end, maxPoints);
 
       items.push({ id, slice });
@@ -44,11 +44,14 @@ export const useVisibleSlices = (
         const extent = sliceExtent(levels[slice.level], slice, start, end);
 
         if (extent) {
-          if (extent[0] < min) min = extent[0];
-          if (extent[1] > max) max = extent[1];
+          const total = extents[yAxis];
+
+          extents[yAxis] = total
+            ? [Math.min(total[0], extent[0]), Math.max(total[1], extent[1])]
+            : extent;
         }
       }
     }
 
-    return { items, extent: min <= max ? [min, max] : null };
+    return { items, extents };
   }, [seriesShared, view, maxPoints]);

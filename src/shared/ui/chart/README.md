@@ -18,6 +18,7 @@ summary: Графики на Skia и Reanimated — серии до миллио
 | `GridLayer`, `AxisLayerX`, `AxisLayerY`                                          | сетка и оси                                         |
 | `CrosshairLayer`, `TooltipLayer`, `RangeLayer`                                   | активная точка и диапазон двух пальцев              |
 | `CurrentValueLineLayer`, `MarkerLayer`                                           | текущее значение, маркеры                           |
+| `ReferenceLineLayer`, `ReferenceBandLayer`                                       | пороговые линии и зоны по X и Y                     |
 | `ChartNavigator`, `ChartRangePresets`, `ChartLegend`                             | навигатор, пресеты окна, легенда                    |
 | `useChartSeries`, `useChartGeometry`, `useChartGesture`, `useChartActiveIndices` | контексты для своего слоя                           |
 
@@ -35,7 +36,12 @@ summary: Графики на Skia и Reanimated — серии до миллио
   и `gapStyle` слоёв ведут через него саму линию или отрезки другого вида.
 - `core/viewport`, `core/interaction` — окно и жесты. Перекрестие и навигация исключают
   друг друга: `inspecting` не даёт двигать окно, `navigating` — включить перекрестие.
-- `core/visibility` — `OffscreenFreeze`: график за краем экрана не обновляется.
+- Две оси Y: `series.yAxis` выбирает шкалу, `Chart.rightAxis` настраивает правую. Слой
+  серии берёт шкалу через `useSeriesYScale`, слой оси — `yScales[yAxis]`.
+- `Chart.yInclude` / `rightAxis.include` — значения, которые авто-домен включает всегда
+  (пороги): домен считает график, слой-порог на него не влияет.
+- `core/visibility` — `OffscreenFreeze`: за краем экрана график не обновляется из React, а
+  холст (`useCanvasStyle`) получает нулевой размер и не рисуется.
 - `useIndicesEffect` — JS-колбэк на смену активной точки: форматтеры работают в JS, а
   тексты перекрестия и тултипа уходят в shared value.
 - Подписи оси — один узел `Glyphs` (`AxisLabelsNode`), а не узел на деление.
@@ -53,8 +59,7 @@ summary: Графики на Skia и Reanimated — серии до миллио
   перезаписать холст целиком; изменчивое — через shared value.
 - **Не рисовать на холсте, который не виден.** iOS не возвращает буферы такому слою, и
   `nextDrawable` держит главный поток до секунды — подвисает всё приложение. Новый холст —
-  внутри `OffscreenFreeze`. Она останавливает обновления из React; холст, который
-  двигает общий `viewport` видимого соседа, продолжает рисоваться.
+  внутри `OffscreenFreeze` и со стилем из `useCanvasStyle`.
 - Разрыв уже пары пикселей на мелком масштабе не виден — уходит при прореживании.
 - `data` отсортирован по X и не мутируется: колонки кэшируются по ссылке на массив,
   новые точки — новый массив.

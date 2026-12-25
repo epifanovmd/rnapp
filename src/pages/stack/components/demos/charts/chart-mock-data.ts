@@ -192,6 +192,9 @@ export const createRandomWalk = (
   return data;
 };
 
+/** Начало суток датчика. */
+export const SENSOR_DAY_START = START_DATE;
+
 const SENSOR_STEP = 10 * 60_000;
 /** Пропуски связи датчика: `[с, по)` в номерах замеров; у 100 соседи пусты — одиночный замер. */
 const SENSOR_GAPS = [
@@ -207,7 +210,7 @@ export const createSensorSeries = (color: string): IChartSeries => ({
   label: "Температура",
   color,
   data: range(144).map((i): ChartDatum => ({
-    x: START_DATE + i * SENSOR_STEP,
+    x: SENSOR_DAY_START + i * SENSOR_STEP,
     y: SENSOR_GAPS.some(([from, to]) => i >= from && i < to)
       ? null
       : Math.round(
@@ -215,3 +218,29 @@ export const createSensorSeries = (color: string): IChartSeries => ({
         ) / 10,
   })),
 });
+
+/** Выручка (тыс. ₽) по левой оси и конверсия (%) по правой, по дням. */
+export const createDualAxisSeries = (
+  revenueColor: string,
+  conversionColor: string,
+): IChartSeries[] => [
+  {
+    id: "revenue",
+    label: "Выручка",
+    color: revenueColor,
+    data: range(120).map((day): ChartDatum => ({
+      x: START_DATE + day * DAY_MS,
+      y: Math.round(620 + day * 3 + Math.sin(day / 7) * 140),
+    })),
+  },
+  {
+    id: "conversion",
+    label: "Конверсия",
+    color: conversionColor,
+    yAxis: "right",
+    data: range(120).map((day): ChartDatum => ({
+      x: START_DATE + day * DAY_MS,
+      y: Math.round((3.2 + Math.cos(day / 9) * 0.9) * 100) / 100,
+    })),
+  },
+];

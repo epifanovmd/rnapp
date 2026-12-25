@@ -3,6 +3,7 @@ import React, { useCallback, useMemo } from "react";
 import { useDerivedValue } from "react-native-reanimated";
 
 import {
+  ChartYAxisId,
   defaultLabelFormatter,
   formatTimeTick,
   isInScaleRange,
@@ -16,6 +17,9 @@ import type { AxisLayerBaseProps } from "./types";
 import { AxisLabelFormatter, useAxisLabels } from "./useAxisLabels";
 
 export interface AxisLayerYProps extends AxisLayerBaseProps {
+  /** Какую шкалу показывать. По умолчанию `"left"`. */
+  yAxis?: ChartYAxisId;
+  /** С какой стороны рисовать. По умолчанию — сторона `yAxis`. */
   position?: "left" | "right";
 }
 
@@ -29,7 +33,8 @@ const LABEL_EXTEND = 0.5;
 export const AxisLayerY = React.memo(
   ({
     visible = true,
-    position = "left",
+    yAxis = "left",
+    position = yAxis,
     labelSide = "out",
     tickCount = 5,
     ticks: mode = "nice",
@@ -45,7 +50,8 @@ export const AxisLayerY = React.memo(
     labelBackground,
     background,
   }: AxisLayerYProps) => {
-    const { yScale, plot } = useChartGeometry();
+    const { yScales, plot } = useChartGeometry();
+    const yScale = yScales[yAxis];
     const font = useMemo(
       () => matchChartFont(fontFamily, fontSize),
       [fontFamily, fontSize],

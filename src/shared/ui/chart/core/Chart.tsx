@@ -15,6 +15,7 @@ import {
   ChartDimensions,
   ChartPadding,
   ChartProps,
+  ChartYAxisOptions,
   ChartZoomOptions,
 } from "./types";
 import { resolvePlotRect } from "./utils/plot-rect";
@@ -55,8 +56,10 @@ export const Chart: FC<ChartProps> = ({
   xDomain,
   yDomain,
   beginAtZero,
+  yInclude,
   yNice,
   animateYDomain,
+  rightAxis,
   viewport: viewportProp,
   zoom: zoomProp = false,
   xPaddingRatio,
@@ -195,6 +198,18 @@ export const Chart: FC<ChartProps> = ({
     [interaction.isActive, onActiveChange],
   );
 
+  const leftAxis: ChartYAxisOptions = {
+    beginAtZero,
+    nice: yNice,
+    paddingRatio: yPaddingRatio,
+    reverse: yReverse,
+    animate: animateYDomain,
+  };
+  const yAxes = {
+    left: { ...leftAxis, domain: yDomain, include: yInclude },
+    right: { ...leftAxis, ...rightAxis },
+  };
+
   const ready = dimensions.width > 0 && dimensions.height > 0;
 
   return (
@@ -204,15 +219,10 @@ export const Chart: FC<ChartProps> = ({
           series={series}
           dimensions={dimensions}
           xDomain={xDomain}
-          yDomain={yDomain}
-          beginAtZero={beginAtZero}
-          yNice={yNice}
-          animateYDomain={animateYDomain}
+          yAxes={yAxes}
           viewport={viewport}
           xPaddingRatio={xPaddingRatio}
-          yPaddingRatio={yPaddingRatio}
           xReverse={xReverse}
-          yReverse={yReverse}
           interaction={baseInteractionState}
           onChange={onChange}
         >

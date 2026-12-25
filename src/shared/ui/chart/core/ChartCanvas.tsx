@@ -1,6 +1,5 @@
 import { Canvas } from "@shopify/react-native-skia";
 import React, { FC, PropsWithChildren } from "react";
-import { StyleSheet } from "react-native";
 import type { ComposedGesture } from "react-native-gesture-handler";
 import { GestureDetector } from "react-native-gesture-handler";
 
@@ -14,6 +13,7 @@ import {
   useChartGesture,
   useChartSeries,
 } from "./context";
+import { useCanvasStyle } from "./visibility";
 
 export interface ChartCanvasProps extends PropsWithChildren {
   /** Жесты графика: перекрестие и навигация по окну. */
@@ -25,10 +25,11 @@ export const ChartCanvas: FC<ChartCanvasProps> = ({ gesture, children }) => {
   const series = useChartSeries();
   const gestureContext = useChartGesture();
   const activeIndices = useChartActiveIndices();
+  const canvasStyle = useCanvasStyle();
 
   return (
     <GestureDetector gesture={gesture}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <Canvas style={canvasStyle}>
         <ChartGeometryContext.Provider value={geometry}>
           <ChartSeriesContext.Provider value={series}>
             <ChartGestureContext.Provider value={gestureContext}>

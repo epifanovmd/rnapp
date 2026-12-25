@@ -18,6 +18,7 @@ import {
   useChartGesture,
   useChartSeries,
   useIndicesEffect,
+  useSeriesYScale,
 } from "../../core";
 import {
   buildTooltipContent,
@@ -52,7 +53,9 @@ export const TooltipLayer: ChartLayerComponent<TooltipLayerProps> = ({
   onVisibilityChange,
 }) => {
   const { series, seriesShared } = useChartSeries();
-  const { dimensions, xScale, yScale } = useChartGeometry();
+  const { dimensions, xScale } = useChartGeometry();
+  // Привязка — к точке первой серии, см. `anchorToPoint`.
+  const yScale = useSeriesYScale(series[0]?.id);
   const { touchX, touchY, isActive, touchX2, touchY2, isSecondActive } =
     useChartGesture();
   const { activeIndices, activeIndices2 } = useChartActiveIndices();

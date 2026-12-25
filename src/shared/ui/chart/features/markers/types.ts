@@ -1,10 +1,12 @@
 import type { DerivedValue } from "react-native-reanimated";
 
+import type { ChartYAxisId } from "../../core/types";
+
 export type MarkerAnchor =
   /** Ближайшая точка указанной серии в домен-координате x. */
   | { kind: "series"; seriesId: string; x: number }
-  /** Произвольная точка в доменных координатах (переводится в пиксели через `xScale`/`yScale`). */
-  | { kind: "domain"; x: number; y: number }
+  /** Произвольная точка в доменных координатах; `yAxis` — по какой оси Y (по умолчанию левой). */
+  | { kind: "domain"; x: number; y: number; yAxis?: ChartYAxisId }
   /** Точка в пиксельных координатах канваса напрямую, без участия шкал. */
   | { kind: "pixel"; x: number; y: number };
 

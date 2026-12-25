@@ -1,4 +1,9 @@
-import type { ChartPadding, LinearScale, SeriesColumns } from "../../core";
+import type {
+  ChartPadding,
+  ChartYAxisId,
+  LinearScale,
+  SeriesColumns,
+} from "../../core";
 import { nearestIndexX, scaleToRange } from "../../core";
 import type { MarkerAnchor } from "./types";
 
@@ -7,7 +12,7 @@ export const resolveMarkerPosition = (
   anchor: MarkerAnchor,
   series: SeriesColumns[],
   xScale: LinearScale,
-  yScale: LinearScale,
+  yScales: Record<ChartYAxisId, LinearScale>,
   padding: ChartPadding,
 ): { x: number; y: number } | null => {
   "worklet";
@@ -19,7 +24,7 @@ export const resolveMarkerPosition = (
   if (anchor.kind === "domain") {
     return {
       x: scaleToRange(xScale, anchor.x),
-      y: scaleToRange(yScale, anchor.y),
+      y: scaleToRange(yScales[anchor.yAxis ?? "left"], anchor.y),
     };
   }
 
@@ -36,6 +41,6 @@ export const resolveMarkerPosition = (
     ? null
     : {
         x: scaleToRange(xScale, xs[index]),
-        y: scaleToRange(yScale, ys[index]),
+        y: scaleToRange(yScales[target.yAxis], ys[index]),
       };
 };

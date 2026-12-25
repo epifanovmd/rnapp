@@ -4,7 +4,7 @@ import {
   scaleToDomain,
   scaleToRange,
 } from "../linear-scale";
-import { resolveAutoYDomain } from "../y-domain";
+import { includeInExtent, resolveAutoYDomain } from "../y-domain";
 
 describe("linear scale", () => {
   const scale = createLinearScale([0, 100], [10, 210]);
@@ -24,6 +24,17 @@ describe("linear scale", () => {
   it("попадание в диапазон с допуском", () => {
     expect(isInScaleRange(scale, 9, 0)).toBe(false);
     expect(isInScaleRange(scale, 9, 2)).toBe(true);
+  });
+});
+
+describe("includeInExtent", () => {
+  it("расширяет до обязательных значений, но не сужает", () => {
+    expect(includeInExtent([10, 20], 5, 15)).toEqual([5, 20]);
+    expect(includeInExtent([10, 20], 12, 40)).toEqual([10, 40]);
+  });
+
+  it("без обязательных значений — как был", () => {
+    expect(includeInExtent([10, 20], Infinity, -Infinity)).toEqual([10, 20]);
   });
 });
 

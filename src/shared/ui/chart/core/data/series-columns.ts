@@ -1,10 +1,16 @@
 import { buildLodLevels, LodLevels } from "../lod/lod";
-import type { ChartDatum, IChartSeries } from "../types";
+import type { ChartDatum, ChartYAxisId, IChartSeries } from "../types";
 import { mergeExtents, packPoints, PointExtent } from "./point-columns";
+
+/** Ось Y серии. */
+export const resolveYAxis = (
+  series: Pick<IChartSeries, "yAxis">,
+): ChartYAxisId => series.yAxis ?? "left";
 
 /** Данные серии для UI-потока: уровни детализации, `levels[0]` — исходные точки. */
 export interface SeriesColumns {
   id: string;
+  yAxis: ChartYAxisId;
   levels: LodLevels;
 }
 
@@ -12,6 +18,8 @@ export interface SeriesColumns {
 export interface PackedSeries {
   columns: SeriesColumns[];
   extent: PointExtent;
+  /** Экстент серий каждой оси Y. */
+  axisExtents: Record<ChartYAxisId, PointExtent>;
 }
 
 interface PackedData {
@@ -40,12 +48,20 @@ const packData = (data: ChartDatum[]): PackedData => {
 /** Упаковать серии; повторный вызов с теми же `data` — из кэша. */
 export const packSeries = (series: IChartSeries[]): PackedSeries => {
   const packed = series.map(item => packData(item.data));
+  const axisExtent = (axis: ChartYAxisId) =>
+    mergeExtents(
+      packed
+        .filter((_, index) => resolveYAxis(series[index]) === axis)
+        .map(item => item.extent),
+    );
 
   return {
     columns: series.map((item, index) => ({
       id: item.id,
+      yAxis: resolveYAxis(item),
       levels: packed[index].levels,
     })),
     extent: mergeExtents(packed.map(item => item.extent)),
+    axisExtents: { left: axisExtent("left"), right: axisExtent("right") },
   };
 };

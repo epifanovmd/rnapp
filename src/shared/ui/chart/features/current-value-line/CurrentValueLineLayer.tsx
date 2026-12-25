@@ -29,6 +29,7 @@ import {
   scaleToRange,
   useChartGeometry,
   useChartSeries,
+  useSeriesYScale,
 } from "../../core";
 import type { CurrentValueLineLayerProps } from "./types";
 
@@ -64,7 +65,8 @@ export const CurrentValueLineLayer: ChartLayerComponent<
   seriesId,
 }) => {
   const { seriesShared } = useChartSeries();
-  const { xScale, yScale, dimensions, plot } = useChartGeometry();
+  const { xScale, dimensions, plot } = useChartGeometry();
+  const yScale = useSeriesYScale(seriesId);
 
   const intervals = dashArray ?? DASH_PRESETS[lineType];
   const font = useMemo(

@@ -8,10 +8,12 @@ import {
   emptyPath,
   projectBridges,
   useChartGeometry,
+  useSeriesYScale,
 } from "../../core";
 import type { LineGapStyle } from "./types";
 
 interface LineGapBridgesProps {
+  seriesId: string;
   chunk: DerivedValue<ChunkPath | null>;
   gapStyle: LineGapStyle;
   color: DerivedValue<string>;
@@ -20,12 +22,14 @@ interface LineGapBridgesProps {
 
 /** Отрезки между краями разрывов серии. */
 export const LineGapBridges: FC<LineGapBridgesProps> = ({
+  seriesId,
   chunk,
   gapStyle,
   color,
   strokeWidth,
 }) => {
-  const { xScale, yScale } = useChartGeometry();
+  const { xScale } = useChartGeometry();
+  const yScale = useSeriesYScale(seriesId);
   const path = useDerivedValue(
     () =>
       chunk.value

@@ -6,3 +6,4 @@ export * from "./useStableArray";
 export * from "./useSyncedSharedValue";
 export * from "./useTrendColor";
 export * from "./useVisibleSlices";
+export * from "./useYAxisScale";

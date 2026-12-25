@@ -13,6 +13,7 @@ import {
   scaleToRange,
   TrendColorMap,
   TrendCompareMode,
+  useSeriesYScale,
   useTrendColor,
 } from "../../core";
 
@@ -20,7 +21,6 @@ export interface LineEndDotProps {
   seriesId: string;
   seriesShared: SharedValue<SeriesColumns[]>;
   xScale: DerivedValue<LinearScale>;
-  yScale: DerivedValue<LinearScale>;
   color: string;
   colorByTrend: boolean;
   trendCompare: TrendCompareMode;
@@ -36,7 +36,6 @@ export const LineEndDot: FC<LineEndDotProps> = ({
   seriesId,
   seriesShared,
   xScale,
-  yScale,
   color,
   colorByTrend,
   trendCompare,
@@ -46,6 +45,7 @@ export const LineEndDot: FC<LineEndDotProps> = ({
   strokeColor,
   strokeWidth,
 }) => {
+  const yScale = useSeriesYScale(seriesId);
   const lineColor = useTrendColor({
     seriesShared,
     seriesId,

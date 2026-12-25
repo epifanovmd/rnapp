@@ -9,20 +9,21 @@ import type { MarkerLayerProps } from "./types";
 export const MarkerLayer = React.memo(
   ({ visible = true, markers, defaultRadius = 4 }: MarkerLayerProps) => {
     const { seriesShared } = useChartSeries();
-    const { xScale, yScale, dimensions } = useChartGeometry();
+    const { xScale, yScales, dimensions } = useChartGeometry();
 
     // Все позиции разрешаются на UI-потоке — пересчёт без JS-бриджа.
+    const { left, right } = yScales;
     const resolvedPositions = useDerivedValue(() => {
       return markers.map(marker =>
         resolveMarkerPosition(
           marker.anchor,
           seriesShared.value,
           xScale.value,
-          yScale.value,
+          { left: left.value, right: right.value },
           dimensions.padding,
         ),
       );
-    }, [markers, seriesShared, xScale, yScale, dimensions.padding]);
+    }, [markers, seriesShared, xScale, left, right, dimensions.padding]);
 
     if (!visible) {
       return null;

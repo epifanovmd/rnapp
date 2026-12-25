@@ -1,10 +1,5 @@
 import React, { FC, PropsWithChildren, useEffect, useMemo } from "react";
-import {
-  useAnimatedReaction,
-  useDerivedValue,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useDerivedValue } from "react-native-reanimated";
 import { scheduleOnUI } from "react-native-worklets";
 
 import {
@@ -23,10 +18,10 @@ import {
   useDomain,
   useSyncedSharedValue,
   useVisibleSlices,
+  useYAxisScale,
 } from "./hooks";
 import { useActiveIndices } from "./interaction";
 import { createLinearScale } from "./scale/linear-scale";
-import { resolveAutoYDomain } from "./scale/y-domain";
 import type { ChartProviderProps } from "./types";
 import { resolvePlotRect } from "./utils/plot-rect";
 import {
@@ -35,9 +30,6 @@ import {
   lastRange,
   ViewRange,
 } from "./viewport/viewport-math";
-
-/** Длительность анимации домена Y, мс. */
-const Y_DOMAIN_DURATION = 200;
 
 /**
  * Контекст-провайдер графика: окно по X, домен Y по видимым точкам, шкалы,
@@ -50,14 +42,9 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   interaction,
   viewport,
   xDomain,
-  yDomain,
-  beginAtZero = false,
+  yAxes,
   xPaddingRatio,
-  yPaddingRatio = 0,
-  yNice = 5,
-  animateYDomain = true,
   xReverse = false,
-  yReverse = false,
   onChange,
   children,
 }) => {
@@ -102,77 +89,8 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
 
   const slices = useVisibleSlices(seriesShared, view, Math.max(plot.width, 16));
 
-  const fixedY = Array.isArray(yDomain) ? yDomain : undefined;
-  const fixedYMin = fixedY?.[0];
-  const fixedYMax = fixedY?.[1];
-  const resolveY = typeof yDomain === "function" ? yDomain : undefined;
-  const niceTickCount = yNice === false ? 0 : yNice;
-
-  const yDomainTarget = useDerivedValue<[number, number] | null>(() => {
-    if (fixedYMin !== undefined && fixedYMax !== undefined) {
-      return [fixedYMin, fixedYMax];
-    }
-
-    const extent = slices.value.extent;
-
-    if (!extent) {
-      return null;
-    }
-
-    return resolveY
-      ? resolveY(extent)
-      : resolveAutoYDomain(extent, {
-          beginAtZero,
-          paddingRatio: yPaddingRatio,
-          niceTickCount,
-        });
-  }, [
-    fixedYMin,
-    fixedYMax,
-    slices,
-    resolveY,
-    beginAtZero,
-    yPaddingRatio,
-    niceTickCount,
-  ]);
-
-  const yMin = useSharedValue(NaN);
-  const yMax = useSharedValue(NaN);
-
-  useAnimatedReaction(
-    () => yDomainTarget.value,
-    (next, previous) => {
-      if (!next) {
-        return;
-      }
-
-      if (!animateYDomain || !previous || !Number.isFinite(yMin.value)) {
-        yMin.value = next[0];
-        yMax.value = next[1];
-
-        return;
-      }
-
-      if (next[0] !== previous[0]) {
-        yMin.value = withTiming(next[0], { duration: Y_DOMAIN_DURATION });
-      }
-      if (next[1] !== previous[1]) {
-        yMax.value = withTiming(next[1], { duration: Y_DOMAIN_DURATION });
-      }
-    },
-    [yDomainTarget, animateYDomain],
-  );
-
-  const yFrom = yReverse ? plot.top : plot.bottom;
-  const yTo = yReverse ? plot.bottom : plot.top;
-
-  const yScale = useDerivedValue(() => {
-    const target = yDomainTarget.value;
-    const low = Number.isFinite(yMin.value) ? yMin.value : (target?.[0] ?? 0);
-    const high = Number.isFinite(yMax.value) ? yMax.value : (target?.[1] ?? 1);
-
-    return createLinearScale([low, high], [yFrom, yTo]);
-  }, [yDomainTarget, yMin, yMax, yFrom, yTo]);
+  const left = useYAxisScale("left", slices, plot, yAxes.left);
+  const right = useYAxisScale("right", slices, plot, yAxes.right);
 
   const active1 = useActiveIndices(
     seriesShared,
@@ -192,8 +110,24 @@ export const ChartProvider: FC<PropsWithChildren<ChartProviderProps>> = ({
   useActivePoints(series, active1.indices, active2.indices, onChange);
 
   const geometryValue = useMemo<ChartGeometryContextValue>(
-    () => ({ dimensions, plot, xScale, yScale, yDomainTarget, viewport }),
-    [dimensions, plot, xScale, yScale, yDomainTarget, viewport],
+    () => ({
+      dimensions,
+      plot,
+      xScale,
+      yScale: left.scale,
+      yScales: { left: left.scale, right: right.scale },
+      yDomainTarget: left.domainTarget,
+      viewport,
+    }),
+    [
+      dimensions,
+      plot,
+      xScale,
+      left.scale,
+      left.domainTarget,
+      right.scale,
+      viewport,
+    ],
   );
 
   const seriesValue = useMemo<ChartSeriesContextValue>(

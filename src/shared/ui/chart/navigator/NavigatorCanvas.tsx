@@ -1,6 +1,5 @@
 import { Canvas, Group, Rect, RoundedRect } from "@shopify/react-native-skia";
 import React, { FC, useMemo } from "react";
-import { StyleSheet } from "react-native";
 import {
   GestureDetector,
   useCompetingGestures,
@@ -16,9 +15,11 @@ import {
   emptyPath,
   IChartSeries,
   packSeries,
+  PointExtent,
   projectLine,
   scaleToDomain,
   scaleToRange,
+  useCanvasStyle,
   useSyncedSharedValue,
   visibleSlice,
 } from "../core";
@@ -62,18 +63,15 @@ export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
   maskColor,
   windowColor,
 }) => {
+  const canvasStyle = useCanvasStyle();
   const left = paddingLeft;
   const right = Math.max(width - paddingRight, left + 1);
   const top = VERTICAL_INSET;
   const bottom = height - VERTICAL_INSET;
 
   const packed = useMemo(() => packSeries(series), [series]);
-  const { xMin, xMax, yMin, yMax } = packed.extent;
+  const { xMin, xMax } = packed.extent;
   const xBounds = useMemo(() => resolveDomain(xMin, xMax), [xMin, xMax]);
-  const yBounds = useMemo(
-    () => resolveDomain(yMin, yMax, { paddingRatio: 0.1 }),
-    [yMin, yMax],
-  );
 
   const seriesShared = useSyncedSharedValue(packed.columns);
   const { start, end, boundsMin, boundsMax, worklets } = viewport;
@@ -92,16 +90,25 @@ export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
     return createLinearScale([min, max], [left, right]);
   }, [boundsMin, boundsMax, fallbackMin, fallbackMax, left, right]);
 
-  const yScale = useMemo(
-    () => createLinearScale(yBounds, [bottom, top]),
-    [yBounds, bottom, top],
-  );
+  // У каждой оси Y своя шкала — как на основном графике.
+  const yScales = useMemo(() => {
+    const createYScale = ({ yMin, yMax }: PointExtent) =>
+      createLinearScale(resolveDomain(yMin, yMax, { paddingRatio: 0.1 }), [
+        bottom,
+        top,
+      ]);
+
+    return {
+      left: createYScale(packed.axisExtents.left),
+      right: createYScale(packed.axisExtents.right),
+    };
+  }, [packed.axisExtents, bottom, top]);
 
   const paths = useDerivedValue(() => {
     const x = xScale.value;
     const maxPoints = Math.max(right - left, 16);
 
-    return seriesShared.value.map(({ levels }) => {
+    return seriesShared.value.map(({ levels, yAxis }) => {
       const slice = visibleSlice(levels, x.d0, x.d1, maxPoints);
 
       return slice
@@ -111,11 +118,11 @@ export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
               connectGaps: false,
             }),
             x,
-            yScale,
+            yScales[yAxis],
           )
         : emptyPath();
     });
-  }, [seriesShared, xScale, yScale, left, right]);
+  }, [seriesShared, xScale, yScales, left, right]);
 
   // До первых данных окно NaN — рамка на всю ширину.
   const windowLeft = useDerivedValue(() => {
@@ -209,7 +216,7 @@ export const NavigatorCanvas: FC<NavigatorCanvasProps> = ({
 
   return (
     <GestureDetector gesture={gesture}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <Canvas style={canvasStyle}>
         {series.map((item, index) => (
           <NavigatorLine
             key={item.id}

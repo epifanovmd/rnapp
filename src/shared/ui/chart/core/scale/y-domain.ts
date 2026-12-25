@@ -19,6 +19,17 @@ export interface AutoYDomainOptions {
   niceBase?: number;
 }
 
+/** Экстент, расширенный до обязательных значений. */
+export const includeInExtent = (
+  extent: [number, number],
+  low: number,
+  high: number,
+): [number, number] => {
+  "worklet";
+
+  return [Math.min(extent[0], low), Math.max(extent[1], high)];
+};
+
 /**
  * Авто-домен Y: запас по краям, ноль (по опции), «круглые» края — домен
  * меняется ступенями, а не на каждый пиксель сдвига окна.

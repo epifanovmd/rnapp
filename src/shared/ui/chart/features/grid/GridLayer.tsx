@@ -19,6 +19,7 @@ export const GridLayer = React.memo(
     yTickCount = 5,
     xTicks = "nice",
     yTicks = "nice",
+    yAxis = "left",
     showXLines = true,
     showYLines = true,
     color = "#E2E8F0",
@@ -26,7 +27,8 @@ export const GridLayer = React.memo(
     lineType = "solid",
     dashArray,
   }: GridLayerProps) => {
-    const { xScale, yScale, plot } = useChartGeometry();
+    const { xScale, yScales, plot } = useChartGeometry();
+    const yScale = yScales[yAxis];
     const intervals = dashArray ?? DASH_PRESETS[lineType];
     const xTickSet = useAxisTicks(xScale, xTicks, xTickCount);
     const yTickSet = useAxisTicks(yScale, yTicks, yTickCount);

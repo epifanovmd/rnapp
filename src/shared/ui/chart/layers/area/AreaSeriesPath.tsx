@@ -1,10 +1,6 @@
 import { LinearGradient, Path, vec } from "@shopify/react-native-skia";
 import React, { FC } from "react";
-import {
-  DerivedValue,
-  SharedValue,
-  useDerivedValue,
-} from "react-native-reanimated";
+import { SharedValue, useDerivedValue } from "react-native-reanimated";
 
 import type { SeriesColumns } from "../../core";
 import {
@@ -15,9 +11,11 @@ import {
   TrendCompareMode,
   useChartGeometry,
   useSeriesPath,
+  useSeriesYScale,
   useTrendColor,
   withOpacity,
 } from "../../core";
+import { computeBaselineY } from "../../scales";
 
 export interface AreaSeriesPathProps {
   seriesId: string;
@@ -25,8 +23,8 @@ export interface AreaSeriesPathProps {
   curve: CurveType;
   /** Вести область через разрывы. */
   connectGaps: boolean;
-  /** Y-координата базовой линии (px). */
-  baselineY: DerivedValue<number>;
+  /** Значение, от которого закрывается область (по умолчанию — 0 в пределах домена). */
+  baseline?: number;
   color: string;
   /** Красить по тренду вместо `color`. */
   colorByTrend: boolean;
@@ -46,7 +44,7 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   seriesShared,
   curve,
   connectGaps,
-  baselineY,
+  baseline,
   color,
   colorByTrend,
   trendCompare,
@@ -56,7 +54,12 @@ export const AreaSeriesPath: FC<AreaSeriesPathProps> = ({
   gradientTop,
   gradientBottom,
 }) => {
-  const { xScale, yScale } = useChartGeometry();
+  const { xScale } = useChartGeometry();
+  const yScale = useSeriesYScale(seriesId);
+  const baselineY = useDerivedValue(
+    () => computeBaselineY(yScale.value, baseline),
+    [yScale, baseline],
+  );
   const chunk = useSeriesPath(seriesId, { curve, connectGaps });
   const path = useDerivedValue(
     () =>

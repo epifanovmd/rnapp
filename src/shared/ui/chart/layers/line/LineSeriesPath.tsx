@@ -11,6 +11,7 @@ import {
   TrendCompareMode,
   useChartGeometry,
   useSeriesPath,
+  useSeriesYScale,
   useTrendColor,
 } from "../../core";
 import { LineGapBridges } from "./LineGapBridges";
@@ -52,7 +53,8 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
   strokeJoin,
   dashIntervals,
 }) => {
-  const { xScale, yScale } = useChartGeometry();
+  const { xScale } = useChartGeometry();
+  const yScale = useSeriesYScale(seriesId);
   const chunk = useSeriesPath(seriesId, { curve, connectGaps });
   const path = useDerivedValue(
     () =>
@@ -75,6 +77,7 @@ export const LineSeriesPath: FC<LineSeriesPathProps> = ({
     <>
       {gapStyle && (
         <LineGapBridges
+          seriesId={seriesId}
           chunk={chunk}
           gapStyle={gapStyle}
           color={lineColor}

@@ -48,6 +48,17 @@ describe("packSeries", () => {
     expect(extent).toEqual({ xMin: 0, xMax: 2, yMin: -5, yMax: 9 });
   });
 
+  it("экстент каждой оси Y — отдельно", () => {
+    const { columns, axisExtents } = packSeries([
+      createSeries("a", [100, 200]),
+      { ...createSeries("b", [1, 3]), yAxis: "right" },
+    ]);
+
+    expect(columns.map(item => item.yAxis)).toEqual(["left", "right"]);
+    expect(axisExtents.left).toMatchObject({ yMin: 100, yMax: 200 });
+    expect(axisExtents.right).toMatchObject({ yMin: 1, yMax: 3 });
+  });
+
   it("те же data — те же уровни: повторный вызов и смена цвета без пересборки", () => {
     const series = createSeries("a", [1, 2, 3]);
     const first = packSeries([series]).columns[0].levels;

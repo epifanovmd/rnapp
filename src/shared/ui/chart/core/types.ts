@@ -4,6 +4,9 @@ import type { ChartGestureContextValue } from "./context";
 import type { ChartYDomainResolver } from "./scale/y-domain";
 import type { ChartViewport } from "./viewport/useChartViewport";
 
+/** Ось Y: у каждой своя шкала. */
+export type ChartYAxisId = "left" | "right";
+
 export interface ChartDatum {
   /** Значение по оси X (доменные координаты, не пиксели). */
   x: number;
@@ -25,6 +28,8 @@ export interface IChartSeries {
   label?: string;
   /** Цвет серии — задаётся явно, авто-палитры по индексу нет. */
   color: string;
+  /** По какой оси Y рисовать. По умолчанию `"left"`. */
+  yAxis?: ChartYAxisId;
   data: ChartDatum[];
 }
 
@@ -71,6 +76,27 @@ export interface ChartZoomOptions {
   inspectDelay?: number;
 }
 
+/** Шкала Y одной оси. */
+export interface ChartYAxisOptions {
+  /**
+   * `[min, max]` — фиксированный домен; функция-worklet — из экстента видимых
+   * точек; без него — авто-домен по видимым точкам этой оси.
+   */
+  domain?: [number, number] | ChartYDomainResolver;
+  /** Включать 0 в авто-домен. */
+  beginAtZero?: boolean;
+  /** Значения, которые авто-домен всегда включает: пороги, цели. */
+  include?: number[];
+  /** Округлять края авто-домена до «круглого» шага при таком числе делений; `false` — без округления. */
+  nice?: number | false;
+  /** Запас по краям авто-домена, в долях от его размаха. */
+  paddingRatio?: number;
+  /** Перевернуть ось. */
+  reverse?: boolean;
+  /** Анимировать смену домена. */
+  animate?: boolean;
+}
+
 /** Слой-компонент, рендерящийся внутри `<Chart>` (как `children`) или в `overlay`. */
 export type ChartLayerComponent<P = any> = FC<P>;
 
@@ -106,10 +132,17 @@ export interface ChartProps {
   yDomain?: [number, number] | ChartYDomainResolver;
   /** Включать 0 в авто-домен Y. */
   beginAtZero?: boolean;
+  /** Значения, которые авто-домен Y всегда включает: пороги, цели. */
+  yInclude?: number[];
   /** Округлять края авто-домена Y до «круглого» шага при таком числе делений; `false` — без округления. По умолчанию 5. */
   yNice?: number | false;
   /** Анимировать смену домена Y (окно, live-данные). По умолчанию `true`. */
   animateYDomain?: boolean;
+  /**
+   * Вторая ось Y — для серий с `yAxis: "right"`. Незаданные настройки, кроме
+   * домена, — как у левой.
+   */
+  rightAxis?: ChartYAxisOptions;
   /**
    * Окно просмотра по X (`useChartViewport`): программная смена, пресеты,
    * навигатор, синхронизация графиков. Без него — внутреннее окно на все данные.
@@ -160,14 +193,10 @@ export interface ChartProviderProps {
   interaction: ChartGestureContextValue;
   viewport: ChartViewport;
   xDomain?: [number, number];
-  yDomain?: [number, number] | ChartYDomainResolver;
-  beginAtZero?: boolean;
-  yNice?: number | false;
-  animateYDomain?: boolean;
+  /** Обе оси Y с подставленными умолчаниями. */
+  yAxes: Record<ChartYAxisId, ChartYAxisOptions>;
   xPaddingRatio?: number;
-  yPaddingRatio?: number;
   xReverse?: boolean;
-  yReverse?: boolean;
   onChange?: (
     primary: ActivePoint[] | null,
     secondary: ActivePoint[] | null,

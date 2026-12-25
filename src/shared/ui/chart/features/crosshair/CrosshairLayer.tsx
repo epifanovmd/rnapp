@@ -28,7 +28,7 @@ export const CrosshairLayer = React.memo(
     xLabelPosition = "bottom",
     xLabelFormatter = defaultLabelFormatter,
     showYLabels = false,
-    yLabelPosition = "left",
+    yLabelPosition,
     labelSideX,
     labelSideY,
     yLabelFormatter = defaultLabelFormatter,
@@ -40,7 +40,7 @@ export const CrosshairLayer = React.memo(
     secondLineColor,
   }: CrosshairLayerProps) => {
     const { series, seriesShared } = useChartSeries();
-    const { dimensions, xScale, yScale } = useChartGeometry();
+    const { dimensions, xScale, yScales } = useChartGeometry();
     const { touchX, isActive, touchX2, isSecondActive } = useChartGesture();
     const { activeIndices, activeIndices2 } = useChartActiveIndices();
     const intervals = dashArray ?? DASH_PRESETS[lineType];
@@ -58,7 +58,7 @@ export const CrosshairLayer = React.memo(
         seriesShared,
         dimensions,
         xScale,
-        yScale,
+        yScales,
         strokeWidth,
         markerRadius,
         showVerticalLine,
@@ -84,7 +84,7 @@ export const CrosshairLayer = React.memo(
         seriesShared,
         dimensions,
         xScale,
-        yScale,
+        yScales,
         strokeWidth,
         markerRadius,
         showVerticalLine,

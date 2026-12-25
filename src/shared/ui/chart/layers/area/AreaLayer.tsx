@@ -1,6 +1,5 @@
 import { Group } from "@shopify/react-native-skia";
 import React, { useMemo } from "react";
-import { useDerivedValue } from "react-native-reanimated";
 
 import type { ChartLayerComponent } from "../../core";
 import {
@@ -14,7 +13,6 @@ import {
   useChartSeries,
 } from "../../core";
 import { clipToPlotX, CurveType } from "../../core";
-import { computeBaselineY } from "../../scales";
 import { AreaSeriesPath } from "./AreaSeriesPath";
 
 export interface AreaLayerProps {
@@ -54,12 +52,8 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
   seriesId,
 }) => {
   const { series, seriesShared } = useChartSeries();
-  const { yScale, plot } = useChartGeometry();
+  const { plot } = useChartGeometry();
   const resolvedSeries = selectSeries(series, seriesId);
-  const baselineY = useDerivedValue(
-    () => computeBaselineY(yScale.value, baseline),
-    [yScale, baseline],
-  );
 
   const palette = useMemo<TrendColorMap>(
     () => ({
@@ -84,7 +78,7 @@ export const AreaLayer: ChartLayerComponent<AreaLayerProps> = ({
           seriesShared={seriesShared}
           curve={curve}
           connectGaps={connectGaps}
-          baselineY={baselineY}
+          baseline={baseline}
           color={item.color}
           colorByTrend={colorByTrend}
           trendCompare={trendCompare}

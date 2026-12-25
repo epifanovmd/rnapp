@@ -13,3 +13,4 @@ export { ChartGestureContext, useChartGesture } from "./chart-gesture-context";
 export type { ChartSeriesContextValue } from "./chart-series-context";
 export { ChartSeriesContext, useChartSeries } from "./chart-series-context";
 export { useChartContext } from "./useChartContext";
+export * from "./useSeriesYScale";

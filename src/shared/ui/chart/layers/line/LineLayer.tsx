@@ -79,7 +79,7 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
   seriesId,
 }) => {
   const { series, seriesShared } = useChartSeries();
-  const { xScale, yScale, plot } = useChartGeometry();
+  const { xScale, plot } = useChartGeometry();
   const resolvedSeries = selectSeries(series, seriesId);
   const intervals = dashArray ?? DASH_PRESETS[lineType];
 
@@ -128,7 +128,6 @@ export const LineLayer: ChartLayerComponent<LineLayerProps> = ({
                 seriesId={item.id}
                 seriesShared={seriesShared}
                 xScale={xScale}
-                yScale={yScale}
                 color={item.color}
                 colorByTrend={colorByTrend}
                 trendCompare={trendCompare}

@@ -2,6 +2,7 @@ import type { DerivedValue, SharedValue } from "react-native-reanimated";
 
 import type {
   ChartDimensions,
+  ChartYAxisId,
   ChipLabel,
   IChartSeries,
   LinearScale,
@@ -35,7 +36,7 @@ export interface CrosshairLayerProps {
   /** Форматирует значение X для чипа. */
   xLabelFormatter?: (value: number) => string;
   showYLabels?: boolean;
-  /** С какой стороны рисовать чипы Y (независимо от `position` у `AxisLayer`). */
+  /** С какой стороны рисовать чипы Y. По умолчанию — со стороны оси серии. */
   yLabelPosition?: "left" | "right";
   /** Форматирует значение Y для чипа конкретной серии. */
   yLabelFormatter?: (value: number, series: IChartSeries) => string;
@@ -58,7 +59,7 @@ export interface CrosshairLineProps {
   seriesShared: SharedValue<SeriesColumns[]>;
   dimensions: ChartDimensions;
   xScale: DerivedValue<LinearScale>;
-  yScale: DerivedValue<LinearScale>;
+  yScales: Record<ChartYAxisId, DerivedValue<LinearScale>>;
   touchX: SharedValue<number>;
   active: SharedValue<boolean>;
   activeIndices: DerivedValue<number[]>;
@@ -74,7 +75,7 @@ export interface CrosshairLineProps {
   xLabelPosition: "top" | "bottom";
   xLabelFormatter: (value: number) => string;
   showYLabels: boolean;
-  yLabelPosition: "left" | "right";
+  yLabelPosition?: "left" | "right";
   yLabelFormatter: (value: number, series: IChartSeries) => string;
   labelSideX?: "in" | "out";
   labelSideY?: "in" | "out";

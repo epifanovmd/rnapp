@@ -3,9 +3,11 @@ import React, { FC } from "react";
 
 import { BigDataDemo } from "./BigDataDemo";
 import { ChartCard } from "./ChartCard";
+import { DualAxisDemo } from "./DualAxisDemo";
 import { GapsDemo } from "./GapsDemo";
 import { LegendDemo } from "./LegendDemo";
 import { LivePriceDemo } from "./LivePriceDemo";
+import { ReferenceDemo } from "./ReferenceDemo";
 import { RevenueDemo } from "./RevenueDemo";
 import { SyncedChartsDemo } from "./SyncedChartsDemo";
 
@@ -39,6 +41,24 @@ export const ChartsDemo: FC = () => {
             }
           >
             <GapsDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Две оси Y"}
+            description={
+              'Серия с yAxis: "right" рисуется по своей шкале: у каждой оси свой домен, подписи и формат.'
+            }
+          >
+            <DualAxisDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Пороги и зоны"}
+            description={
+              "Линии и зоны по любой оси. Лимит виден всегда: он включён в домен через yInclude."
+            }
+          >
+            <ReferenceDemo />
           </ChartCard>
 
           <ChartCard

@@ -2,7 +2,7 @@ import { DashPathEffect, Group, Line, vec } from "@shopify/react-native-skia";
 import React, { useCallback } from "react";
 import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
-import { scaleToRange, useIndicesEffect } from "../../core";
+import { resolveYAxis, scaleToRange, useIndicesEffect } from "../../core";
 import {
   buildCrosshairLabels,
   CrosshairLabels,
@@ -18,7 +18,7 @@ export const CrosshairLine = React.memo(
     seriesShared,
     dimensions,
     xScale,
-    yScale,
+    yScales,
     touchX,
     active,
     activeIndices,
@@ -113,7 +113,7 @@ export const CrosshairLine = React.memo(
             seriesShared={seriesShared}
             activeIndices={activeIndices}
             xScale={xScale}
-            yScale={yScale}
+            yScale={yScales[resolveYAxis(item)]}
             color={item.color}
             radius={markerRadius}
             strokeWidth={strokeWidth}
@@ -127,7 +127,7 @@ export const CrosshairLine = React.memo(
             horizontalLineColor={horizontalLineColor}
             labelSide={labelSideY}
             showLabel={showYLabels}
-            labelPosition={yLabelPosition}
+            labelPosition={yLabelPosition ?? resolveYAxis(item)}
             font={font}
             fontSize={fontSize}
             labelBackground={labelBackground}

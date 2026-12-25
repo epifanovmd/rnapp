@@ -1,4 +1,5 @@
 import type { ChartTickMode } from "../../core/ticks/axis-ticks";
+import type { ChartYAxisId } from "../../core/types";
 import type { LineDashType } from "../../core/utils/dash-pattern";
 
 export interface GridLayerProps {
@@ -12,6 +13,8 @@ export interface GridLayerProps {
   xTicks?: ChartTickMode;
   /** Деления по Y — как у `AxisLayerY.ticks`. */
   yTicks?: ChartTickMode;
+  /** По какой оси Y строить горизонтальные линии. По умолчанию `"left"`. */
+  yAxis?: ChartYAxisId;
   showXLines?: boolean;
   showYLines?: boolean;
   color?: string;
