@@ -48,6 +48,10 @@ summary: Графики на Skia и Reanimated — серии до миллио
 - Столбцы и свечи делят расчёт ширины и слияния — `core/bands`.
 - Маркер — готовая форма, свой SVG-путь (`path`) или содержимое на Skia
   (`MarkerLayer.renderMarker`): рисуется вокруг нуля, на кадр меняется только место.
+- `core/status` — загрузка без данных и пустой график показывают `ChartPlaceholder`
+  вместо холста; загрузка поверх данных приглушает график (`Chart.loading`).
+- `core/accessibility` — график для программ чтения с экрана один регулируемый элемент:
+  свайпы ведут по точкам видимого окна, не больше 20 остановок на окно.
 - Нажатие — `useChartTapEffect`: график распознаёт касание, слой сам проверяет попадание
   на UI-потоке. При включённом двойном тапе приходит после его ожидания.
 - Две оси Y: `series.yAxis` выбирает шкалу, `Chart.rightAxis` настраивает правую. Слой
@@ -65,7 +69,8 @@ summary: Графики на Skia и Reanimated — серии до миллио
 ## Зависимости
 
 `@shopify/react-native-skia`, `react-native-reanimated`, `react-native-worklets`,
-`react-native-gesture-handler`; из кита — `chip`, `flex-view`, `text`.
+`react-native-gesture-handler`; из кита — `chip`, `flex-view`,
+`skeleton`, `text`.
 
 ## Gotcha
 

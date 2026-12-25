@@ -8,6 +8,7 @@ export * from "./interaction";
 export * from "./lod";
 export * from "./path";
 export * from "./scale";
+export type { ChartStatus } from "./status";
 export * from "./ticks";
 export * from "./types";
 export * from "./utils";

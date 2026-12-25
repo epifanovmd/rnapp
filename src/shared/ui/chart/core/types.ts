@@ -1,4 +1,4 @@
-import type { FC, ReactNode } from "react";
+import type { FC, ReactElement, ReactNode } from "react";
 
 import type { ChartGestureContextValue } from "./context";
 import type { StackMode } from "./data/stack-series";
@@ -191,6 +191,29 @@ export interface ChartProps {
   xReverse?: boolean;
   /** Зеркалит график по вертикали. */
   yReverse?: boolean;
+  /**
+   * Идёт загрузка. Без данных — заглушка вместо графика; с данными график
+   * остаётся на месте, приглушённый.
+   */
+  loading?: boolean;
+  /** Своя заглушка загрузки (компоненты React Native). */
+  renderLoading?: () => ReactElement | null;
+  /** Свой вид пустого графика (компоненты React Native). */
+  renderEmpty?: () => ReactElement | null;
+  /** Текст пустого графика. По умолчанию «Нет данных». */
+  emptyText?: string;
+  /**
+   * Доступен программам чтения с экрана. `false` — для графика, чей смысл уже
+   * есть в тексте рядом. По умолчанию `true`.
+   */
+  accessible?: boolean;
+  /** Название графика для программ чтения с экрана. По умолчанию «График». */
+  accessibilityLabel?: string;
+  /**
+   * Что прочитать: точки под курсором или `null`, пока точка не выбрана. По
+   * умолчанию — значения серий.
+   */
+  getAccessibilityValue?: (points: ActivePoint[] | null) => string;
   /** Включает жест pan (кроссхейр, тултип, события нажатия). `false` — статичный/read-only график. */
   interactive?: boolean;
   /** Минимальное смещение (px) для активации pan. */

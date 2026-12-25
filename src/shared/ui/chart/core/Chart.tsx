@@ -8,11 +8,13 @@ import {
 import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { ChartAccessibility } from "./accessibility";
 import { ChartCanvas } from "./ChartCanvas";
 import { ChartProvider } from "./ChartProvider";
 import { useChartInteraction } from "./interaction/useChartInteraction";
 import { useChartTap } from "./interaction/useChartTap";
 import { useViewportGestures } from "./interaction/useViewportGestures";
+import { ChartPlaceholder, resolveChartStatus } from "./status";
 import {
   ChartDimensions,
   ChartPadding,
@@ -31,6 +33,9 @@ const DEFAULT_PADDING: ChartPadding = {
   left: 16,
 };
 const DEFAULT_HEIGHT = 220;
+
+/** Непрозрачность графика, пока обновляются его данные. */
+const REFRESHING_OPACITY = 0.4;
 
 // Вынесены из дефолтов параметров — новый массив на каждый рендер сломал бы мемоизацию usePanGesture.
 const DEFAULT_PAN_ACTIVE_OFFSET_X: [number, number] = [-8, 8];
@@ -70,6 +75,13 @@ export const Chart: FC<ChartProps> = ({
   yPaddingRatio,
   xReverse,
   yReverse,
+  loading = false,
+  renderLoading,
+  renderEmpty,
+  emptyText = "Нет данных",
+  accessible = true,
+  accessibilityLabel = "График",
+  getAccessibilityValue,
   interactive = true,
   panActivationDistance = 0,
   panActiveOffsetX = DEFAULT_PAN_ACTIVE_OFFSET_X,
@@ -220,26 +232,52 @@ export const Chart: FC<ChartProps> = ({
     right: { ...leftAxis, ...rightAxis },
   };
 
+  const status = useMemo(
+    () => resolveChartStatus(series, loading),
+    [series, loading],
+  );
+  const opacity = status === "refreshing" ? REFRESHING_OPACITY : 1;
   const ready = dimensions.width > 0 && dimensions.height > 0;
 
   return (
-    <OffscreenFreeze style={{ width: widthProp, height }} onLayout={onLayout}>
-      {ready && (
-        <ChartProvider
+    <OffscreenFreeze
+      style={{ width: widthProp, height, opacity }}
+      onLayout={onLayout}
+    >
+      {ready && (status === "loading" || status === "empty") && (
+        <ChartPlaceholder
+          status={status}
+          plot={plot}
+          label={accessibilityLabel}
+          emptyText={emptyText}
+          renderLoading={renderLoading}
+          renderEmpty={renderEmpty}
+        />
+      )}
+      {ready && (status === "ready" || status === "refreshing") && (
+        <ChartAccessibility
           series={series}
-          dimensions={dimensions}
-          xDomain={xDomain}
-          yAxes={yAxes}
           viewport={viewport}
-          stackMode={stackMode}
-          xBandInset={xBandInset}
-          xPaddingRatio={xPaddingRatio}
-          xReverse={xReverse}
-          interaction={baseInteractionState}
-          onChange={onChange}
+          accessible={accessible}
+          label={accessibilityLabel}
+          getValue={getAccessibilityValue}
         >
-          <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
-        </ChartProvider>
+          <ChartProvider
+            series={series}
+            dimensions={dimensions}
+            xDomain={xDomain}
+            yAxes={yAxes}
+            viewport={viewport}
+            stackMode={stackMode}
+            xBandInset={xBandInset}
+            xPaddingRatio={xPaddingRatio}
+            xReverse={xReverse}
+            interaction={baseInteractionState}
+            onChange={onChange}
+          >
+            <ChartCanvas gesture={gesture}>{children}</ChartCanvas>
+          </ChartProvider>
+        </ChartAccessibility>
       )}
     </OffscreenFreeze>
   );

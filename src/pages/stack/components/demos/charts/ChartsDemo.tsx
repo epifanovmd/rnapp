@@ -16,6 +16,7 @@ import { RangeAreaDemo } from "./RangeAreaDemo";
 import { ReferenceDemo } from "./ReferenceDemo";
 import { RevenueDemo } from "./RevenueDemo";
 import { StackedAreaDemo } from "./StackedAreaDemo";
+import { StatesDemo } from "./StatesDemo";
 import { SyncedChartsDemo } from "./SyncedChartsDemo";
 
 /** Витрина графиков кита. */
@@ -123,6 +124,15 @@ export const ChartsDemo: FC = () => {
             }
           >
             <RangeAreaDemo />
+          </ChartCard>
+
+          <ChartCard
+            title={"Состояния"}
+            description={
+              "Первая загрузка — заглушка, обновление — приглушённый график, без данных — текст или своё содержимое."
+            }
+          >
+            <StatesDemo />
           </ChartCard>
 
           <ChartCard
