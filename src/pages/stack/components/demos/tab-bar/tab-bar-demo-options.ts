@@ -1,4 +1,5 @@
-import type {
+import {
+  defaultTabBarSurface,
   TTabBarFit,
   TTabBarIndicator,
   TTabBarIndicatorAnimation,
@@ -6,6 +7,7 @@ import type {
   TTabBarSurface,
   TTabBarVariant,
 } from "@shared/ui";
+import { Platform } from "react-native";
 
 export interface ITabBarDemoOptions {
   variant: TTabBarVariant;
@@ -24,7 +26,7 @@ export const DEFAULT_TAB_BAR_DEMO: ITabBarDemoOptions = {
   labels: "active",
   indicator: "pill",
   indicatorAnimation: "worm",
-  surface: "blur",
+  surface: defaultTabBarSurface(Platform.OS),
   fit: "auto",
   bounce: true,
   haptics: true,

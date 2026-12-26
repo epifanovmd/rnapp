@@ -1,7 +1,7 @@
 import { useEvent } from "@shared/lib/hooks";
 import { useTheme } from "@shared/lib/theme";
 import React, { FC, useCallback, useEffect, useRef, useState } from "react";
-import { LayoutChangeEvent, StyleSheet, View } from "react-native";
+import { LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
 import haptic from "react-native-haptic-feedback";
 import Animated, {
   useSharedValue,
@@ -12,6 +12,7 @@ import Animated, {
 import type { ITabBarProps } from "./tab-bar.types";
 import { resolveTabBarColor, withAlpha } from "./tab-bar-colors";
 import { totalWeight, wormDelays } from "./tab-bar-geometry";
+import { defaultTabBarSurface } from "./tab-bar-surface";
 import { hugItemWidth } from "./tab-item-style";
 import { TabBarIndicator } from "./TabBarIndicator";
 import { TabBarItem } from "./TabBarItem";
@@ -44,7 +45,7 @@ export const TabBar: FC<ITabBarProps> = ({
   labelPosition,
   indicator = "pill",
   indicatorAnimation = "worm",
-  surface = "blur",
+  surface = defaultTabBarSurface(Platform.OS),
   fit,
   activeColor,
   inactiveColor,

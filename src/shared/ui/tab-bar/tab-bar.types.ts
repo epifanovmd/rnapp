@@ -52,7 +52,7 @@ export interface ITabBarAppearance {
   indicator?: TTabBarIndicator;
   /** По умолчанию `"worm"`. */
   indicatorAnimation?: TTabBarIndicatorAnimation;
-  /** По умолчанию `"blur"`. */
+  /** По умолчанию `"blur"`, на Android — `"solid"`: размытие там рисуется процессором. */
   surface?: TTabBarSurface;
   /** По умолчанию: `"hug"` без подписей у плавающей, иначе `"fill"`. */
   fit?: TTabBarFit;
