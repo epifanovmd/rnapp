@@ -11,6 +11,7 @@ import {
 } from "@shared/ui";
 import React, { FC, memo, useState } from "react";
 
+import { AfterTransition } from "./AfterTransition";
 import { DemoScreen, DemoSection } from "./DemoScreen";
 import { SegmentedPagerDemo } from "./SegmentedPagerDemo";
 
@@ -144,66 +145,68 @@ export const ControlsDemo: FC = memo(() => {
         </Text>
       </DemoSection>
 
-      <DemoSection
-        title={"Segmented scrollable"}
-        description={
-          "Ширина по контенту, прокрутка и автоцентрирование активного сегмента"
-        }
-      >
-        <Segmented
-          scrollable
-          options={CATEGORIES}
-          value={category}
-          onValueChange={setCategory}
-          disabled={disabled}
-        />
-        <Text color={"textSecondary"} textStyle={"Caption_M3"}>
-          Выбрано: {category}
-        </Text>
-      </DemoSection>
-
-      <DemoSection
-        title={"SegmentedTabBar"}
-        description={"Таб-бар top-tabs: подсветка синхронна с пейджером"}
-      >
-        <SegmentedPagerDemo />
-      </DemoSection>
-
-      <DemoSection
-        title={"Chip"}
-        description={"isActive, левая/правая иконка, мультивыбор"}
-      >
-        <Row flexWrap={"wrap"} gap={8}>
-          {["react", "mobx", "skia", "reanimated"].map(tag => (
-            <Chip
-              key={tag}
-              text={tag}
-              isActive={tags.includes(tag)}
-              leftIcon={tags.includes(tag) ? "check" : undefined}
-              disabled={disabled}
-              onPress={() => toggleTag(tag)}
-            />
-          ))}
-          <Chip text={"с иконками"} leftIcon={"search"} rightIcon={"close"} />
-        </Row>
-      </DemoSection>
-
-      <DemoSection
-        title={"NavLink"}
-        description={
-          "Типизированная навигационная ссылка (to + params из RootParamList)"
-        }
-      >
-        <NavLink to={"ComponentsCharts"}>
-          <Text color={"textLink"}>Открыть Charts →</Text>
-        </NavLink>
-        <NavLink
-          to={"WebView"}
-          params={{ title: "React Native", url: "https://reactnative.dev" }}
+      <AfterTransition>
+        <DemoSection
+          title={"Segmented scrollable"}
+          description={
+            "Ширина по контенту, прокрутка и автоцентрирование активного сегмента"
+          }
         >
-          <Text color={"textLink"}>WebView с параметрами →</Text>
-        </NavLink>
-      </DemoSection>
+          <Segmented
+            scrollable
+            options={CATEGORIES}
+            value={category}
+            onValueChange={setCategory}
+            disabled={disabled}
+          />
+          <Text color={"textSecondary"} textStyle={"Caption_M3"}>
+            Выбрано: {category}
+          </Text>
+        </DemoSection>
+
+        <DemoSection
+          title={"SegmentedTabBar"}
+          description={"Таб-бар top-tabs: подсветка синхронна с пейджером"}
+        >
+          <SegmentedPagerDemo />
+        </DemoSection>
+
+        <DemoSection
+          title={"Chip"}
+          description={"isActive, левая/правая иконка, мультивыбор"}
+        >
+          <Row flexWrap={"wrap"} gap={8}>
+            {["react", "mobx", "skia", "reanimated"].map(tag => (
+              <Chip
+                key={tag}
+                text={tag}
+                isActive={tags.includes(tag)}
+                leftIcon={tags.includes(tag) ? "check" : undefined}
+                disabled={disabled}
+                onPress={() => toggleTag(tag)}
+              />
+            ))}
+            <Chip text={"с иконками"} leftIcon={"search"} rightIcon={"close"} />
+          </Row>
+        </DemoSection>
+
+        <DemoSection
+          title={"NavLink"}
+          description={
+            "Типизированная навигационная ссылка (to + params из RootParamList)"
+          }
+        >
+          <NavLink to={"ComponentsCharts"}>
+            <Text color={"textLink"}>Открыть Charts →</Text>
+          </NavLink>
+          <NavLink
+            to={"WebView"}
+            params={{ title: "React Native", url: "https://reactnative.dev" }}
+          >
+            <Text color={"textLink"}>WebView с параметрами →</Text>
+          </NavLink>
+        </DemoSection>
+      </AfterTransition>
     </DemoScreen>
   );
 });

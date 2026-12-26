@@ -30,6 +30,10 @@ summary: Плейграунд UI-кита — экран-оглавление и
   составное — папка с `index.ts` и своей раскладкой (charts, calendar, lists, navbar,
   search, tabs…). Вложенные top-tabs (`TabsDemoNavigator`, `SegmentedPagerDemo`) держат
   param list у себя. Чистая логика — тесты в `__tests__/` рядом.
+- `demos/AfterTransition.tsx` — монтирует детей после анимации открытия, до неё — `fallback`.
+  В Icons, Controls и Forms в него обёрнут контент ниже первого экрана: старт перехода не
+  ждёт его монтажа. В Charts — все графики: холст Skia на экране за краем подвешивает
+  главный поток iOS до секунды.
 
 ### Как добавить демо
 
