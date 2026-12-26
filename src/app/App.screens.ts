@@ -29,7 +29,9 @@ import {
   NavbarStaticDemo,
   NavbarTallDemo,
   NotificationsDemo,
+  OtpInputDemo,
   PickersDemo,
+  PinPadDemo,
   PullToRefreshDemo,
   ScreenDemo,
   ScreenReadyDemo,
@@ -131,6 +133,16 @@ export const RootStack = createStackNavigator({
           screen: InputsDemo,
           options: { title: "Inputs" },
           linking: "components/inputs",
+        },
+        ComponentsOtpInput: {
+          screen: OtpInputDemo,
+          options: { title: "OtpInput" },
+          linking: "components/otp-input",
+        },
+        ComponentsPinPad: {
+          screen: PinPadDemo,
+          options: { title: "PinPad" },
+          linking: "components/pin-pad",
         },
         ComponentsKeyboardScroll: {
           screen: KeyboardScrollDemo,

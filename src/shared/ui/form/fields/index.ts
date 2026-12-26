@@ -3,6 +3,7 @@ export * from "./CheckboxFormField";
 export * from "./DateFormField";
 export * from "./MultiSelectFormField";
 export * from "./NumberFieldFormField";
+export * from "./OtpFormField";
 export * from "./parse-number-input";
 export * from "./SegmentedFormField";
 export * from "./SelectFormField";

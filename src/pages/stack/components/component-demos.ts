@@ -11,6 +11,13 @@ export const COMPONENT_DEMOS = [
   { title: "Icons", demos: [{ route: "ComponentsIcons", title: "Icons" }] },
   { title: "Inputs", demos: [{ route: "ComponentsInputs", title: "Inputs" }] },
   {
+    title: "Codes",
+    demos: [
+      { route: "ComponentsOtpInput", title: "OtpInput" },
+      { route: "ComponentsPinPad", title: "PinPad" },
+    ],
+  },
+  {
     title: "Keyboard",
     demos: [
       { route: "ComponentsKeyboardScroll", title: "Scroll" },

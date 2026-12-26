@@ -5,7 +5,7 @@ summary: Плейграунд UI-кита — экран-оглавление и
 
 # components
 
-Плейграунд кита: оглавление `Components` и 39 демо-экранов `Components<Name>` — все в
+Плейграунд кита: оглавление `Components` и 41 демо-экран `Components<Name>` — все в
 корневом стеке, группа `Private`. Заголовок — `options.title`; экраны с `NO_HEADER`
 (Navbar Hidden/Tall/Image, Search, Tabs) рисуют свой `Navbar`. Deep link — `components`
 и `components/<name>`. Оглавление открывается с вкладки Playground.

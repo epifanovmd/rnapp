@@ -10,19 +10,21 @@ summary: Общие React-хуки без домена — состояние, �
 
 ## Public API
 
-| Группа            | Экспорт                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| состояние         | `useBoolean`, `useControllableState` (+ `StateUpdater`), `useDebouncedValue`, `useConstant`   |
-| стабильные ссылки | `useLatestRef`, `useEvent`, `useMergedCallback`, `useStableValue`, `mergeRefs`                |
-| размеры           | `useLayout` (+ `ILayout`), `useSharedLayout` (shared values, без ре-рендера), `useDimensions` |
-| анимации          | `useCrossfade`, `useFreezableValue`                                                           |
-| прочее            | `useClipboard`, `useCloseWhenForbidden`                                                       |
+| Группа            | Экспорт                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| состояние         | `useBoolean`, `useControllableState` (+ `StateUpdater`), `useCodeValue`, `useDebouncedValue`, `useConstant` |
+| стабильные ссылки | `useLatestRef`, `useEvent`, `useMergedCallback`, `useStableValue`, `mergeRefs`                              |
+| размеры           | `useLayout` (+ `ILayout`), `useSharedLayout` (shared values, без ре-рендера), `useDimensions`               |
+| анимации          | `useCrossfade`, `useFreezableValue`                                                                         |
+| прочее            | `useClipboard`, `useCloseWhenForbidden`                                                                     |
 
 ## Устройство
 
 - Один хук — один файл, `index.ts` реэкспортирует всё (`export *`).
 - `useControllableState` — controlled/uncontrolled в одном контракте: сеттер всегда
   зовёт `onChange`, внутреннее состояние меняется только без внешнего значения.
+- `useCodeValue` — код фиксированной длины (OtpInput, PinPad): нажатия подряд до ререндера
+  не теряются, `onComplete` — один раз на набранный код.
 - `useStableValue` — прежняя ссылка, пока значение глубоко равно (функции — по ссылке).
 - `useLayout`/`useSharedLayout` обновляются только при реальной смене размера.
 - `useCrossfade` — первый рендер без анимации, переход только при смене зависимости.
