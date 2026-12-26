@@ -40,5 +40,7 @@ export {
   TabBarDemo,
   TabsDemo,
   TicketDemo,
+  TransitionsDemo,
+  TransitionTargetDemo,
   TypographyDemo,
 } from "./demos";

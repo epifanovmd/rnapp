@@ -26,7 +26,6 @@ App.header.tsx        AppHeader — Navbar с «назад»; справа heade
 App.notifications.tsx NotificationHost поверх всего UI
 app-audio.ts          registerAudioBackends: аудиосессия iOS + бэкенд записи голосовых
 app-data-*            IAppDataStore — данные и realtime на время сессии
-common/               STACK_TRANSITION — переход стека: сдвиг без прозрачности и его тайминг
 hooks/                useAppBootstrap, useAppNavigationTheme, useIsSignedIn/useIsSignedOut
 ```
 
@@ -35,6 +34,8 @@ hooks/                useAppBootstrap, useAppNavigationTheme, useIsSignedIn/useI
   переключается сам — ручной `navigate` после входа/выхода не нужен. `Tabs` — экран стека с
   `layout: MainTabsLayout` (`NavbarProvider` + `TabBarProvider` на все табы), таб-бар —
   `AppTabBar` из `widgets/app-shell` (`hideMode="shrink"`).
+- **Переходы.** Стек — `STACK_TRANSITIONS.slide` из `@shared/lib/navigation`; другой переход
+  экрану — `options: { ...STACK_TRANSITIONS.depth }`.
 - **Типизация.** `App.navigator.tsx` расширяет `RootNavigator` из `@react-navigation/core` типом
   `RootStack` — отсюда глобальный param list для `useNavigation`/`INavigationService`.
   Параметры экранов объявляют страницы.

@@ -31,4 +31,5 @@ export * from "./settings";
 export * from "./tab-bar";
 export * from "./tabs";
 export * from "./TicketDemo";
+export * from "./transitions";
 export * from "./TypographyDemo";

@@ -17,6 +17,7 @@ summary: Типизированная навигация поверх React Navi
 | сервис     | `INavigationService` (`navigate`, `push`, `replace`, `goBack`, `resetTo`, `currentRouteName`, `activePath`, `subscribe`), `navigationModule`                                                      |
 | хуки       | `useNavigation`, `useRoute<Name>()`, `useLeaveConfirmation({ when, dialog?, onConfirm? })`                                                                                                        |
 | готовность | `useScreenReady`, `screenReadiness` (`isReady`, `whenReady`, `whenRouteReady`, `onRouteReady`…), `createScreenReadiness`, `screenTransitionListeners`, `createTransitionTracker`, `findRoutePath` |
+| переходы   | `STACK_TRANSITIONS` (`slide`, `depth`, `rise`, `zoom`, `fadeShift`), `TStackTransition`, `isStackTransition`                                                                                      |
 
 ## Устройство
 
@@ -34,10 +35,16 @@ summary: Типизированная навигация поверх React Navi
   `app/App.screens.ts`.
 - `useScreenReady` — до готовности экран рисует скелетон, тяжёлый контент монтируется
   после перехода; по умолчанию `once: true`.
+- `stack-transitions/` — анимации экранов: `transitions/<имя>.ts` по файлу на анимацию, общие
+  `transition-spec.ts` (тайминг) и `interpolation.ts`. Новая анимация — файл там же, имя в
+  `TStackTransition` и запись в `STACK_TRANSITIONS`.
+- `STACK_TRANSITIONS` — готовые `StackNavigationOptions`: интерполятор, направление жеста,
+  тайминг. Открытие — кривая 380 мс с медленным стартом (монтаж экрана не виден рывком),
+  закрытие — пружина: она продолжает скорость свайпа. Анимацию пары задаёт верхний экран.
 
 ## Зависимости
 
-- `@react-navigation/native`, `mobx`, `@shared/lib/di`, `@shared/lib/hooks`.
+- `@react-navigation/native`, `@react-navigation/stack`, `mobx`, `@shared/lib/di`, `@shared/lib/hooks`.
 - Потребители: `app` (контейнер, экраны, модуль), `pages/stack`, `pages/tabs`,
   `widgets/app-menu`, `features/edit-profile`, `shared/ui`.
 
@@ -48,5 +55,7 @@ summary: Типизированная навигация поверх React Navi
 - Стек без `screenTransitionListeners` событий не шлёт: готовность наступит только по
   страховочному `timeout` (по умолчанию 1000 мс).
 - Экрана нет в дереве — `whenReady(routeKey)` готов сразу, а `isRouteReady(name)` — нет.
+- На время любой анимации JS-стек прикрепляет все экраны под верхним, не только соседний:
+  то, что рисует в каждом кадре на закрытом экране, тормозит и чужие переходы.
 - `useLeaveConfirmation.when` может быть функцией — она читается в момент ухода
   (удобно для MobX-флагов без ре-рендера).

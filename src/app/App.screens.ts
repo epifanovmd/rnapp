@@ -43,6 +43,8 @@ import {
   TabBarDemo,
   TabsDemo,
   TicketDemo,
+  TransitionsDemo,
+  TransitionTargetDemo,
   TypographyDemo,
 } from "@pages/stack/components";
 import { ContainerScanner } from "@pages/stack/container-scanner";
@@ -64,11 +66,14 @@ import {
   createStackNavigator,
   StackNavigationOptions,
 } from "@react-navigation/stack";
-import { screenTransitionListeners } from "@shared/lib/navigation";
+import {
+  isStackTransition,
+  screenTransitionListeners,
+  STACK_TRANSITIONS,
+} from "@shared/lib/navigation";
 
 import { AppHeader } from "./App.header";
 import { MainTabs, MainTabsLayout } from "./app-tab-screens";
-import { STACK_TRANSITION } from "./common";
 import { useIsSignedIn, useIsSignedOut } from "./hooks";
 
 const NO_HEADER: StackNavigationOptions = { headerShown: false };
@@ -85,6 +90,20 @@ const MODAL_OPTIONS: StackNavigationOptions = {
   headerShown: false,
 };
 
+/** Переход экрана — из параметра `transition`; без него — как у стека. */
+const transitionTargetOptions = ({
+  route,
+}: {
+  route: { params?: object };
+}): StackNavigationOptions => {
+  const params: { transition?: unknown } = route.params ?? {};
+  const transition = isStackTransition(params.transition)
+    ? params.transition
+    : "slide";
+
+  return { title: transition, ...STACK_TRANSITIONS[transition] };
+};
+
 /**
  * Static-конфиг корневого стека (RN7): группы с guard'ами — экраны доступны
  * только при подходящем auth-состоянии, при его смене RN сам переключает стек.
@@ -96,7 +115,7 @@ export const RootStack = createStackNavigator({
   screenOptions: {
     gestureEnabled: true,
     cardOverlayEnabled: true,
-    ...STACK_TRANSITION,
+    ...STACK_TRANSITIONS.slide,
     headerShown: true,
     header: AppHeader,
   },
@@ -228,6 +247,16 @@ export const RootStack = createStackNavigator({
           screen: ScrollRevealDemo,
           options: { title: "Scroll reveal" },
           linking: "components/scroll-reveal",
+        },
+        ComponentsTransitions: {
+          screen: TransitionsDemo,
+          options: { title: "Transitions" },
+          linking: "components/transitions",
+        },
+        ComponentsTransitionTarget: {
+          screen: TransitionTargetDemo,
+          options: transitionTargetOptions,
+          linking: "components/transitions/target",
         },
         ComponentsSearch: {
           screen: SearchDemo,

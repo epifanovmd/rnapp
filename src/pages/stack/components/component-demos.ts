@@ -49,6 +49,7 @@ export const COMPONENT_DEMOS = [
       { route: "ComponentsScreen", title: "Screen" },
       { route: "ComponentsScreenReady", title: "ScreenReady" },
       { route: "ComponentsScrollReveal", title: "Scroll reveal" },
+      { route: "ComponentsTransitions", title: "Transitions" },
     ],
   },
   {
